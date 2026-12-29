@@ -207,7 +207,8 @@ class Installer(unittest.TestCase):
 
     def test_reject_invalid_destinations(self):
         self.launch("--skills-dir", "relative", ok=False)
-        self.launch("--skills-dir", str(self.dst), ok=False)
+        for name in (NAME, "sf-new", "sf-upgrade"):
+            self.launch("--skills-dir", str(self.dst.parent / name), ok=False)
         self.launch("--skills-dir", str(self.home), "--agent", "shared", ok=False)
         self.launch("--agent", "unknown", ok=False)
         self.assertEqual(files(self.home), {})
@@ -284,22 +285,59 @@ class Installer(unittest.TestCase):
         self.launch(ok=False)
         self.assertFalse((self.pkg / "relative").exists())
 
-    def test_stock_130_upgrade_keeps_shortcuts(self):
-        app, target = self.make_legacy()
-        app.V130, app.LEGACY = app.LEGACY, {}
-        before = files(target)
-        for verb in app.SHORTCUTS:
-            folder = target.parent / ("sf-" + verb)
+    def prior_entries(self, alternate=False):
+        app, target = self.make_legacy(alternate)
+        app.V131, app.LEGACY = app.LEGACY, {}
+        for name in app.OLD_ENTRIES:
+            folder = target.parent / name
             folder.mkdir()
-            (folder / "SKILL.md").write_bytes(app.shortcut_file(verb))
-        entries = {p: p.stat().st_mtime_ns for p in target.parent.glob("sf-*/SKILL.md")}
-        self.assertIn("would upgrade 1.3.0", self.upgrade(app, True))
-        with patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()):
-            app.install(shortcuts=True)
-        backup, = target.parent.parent.glob("skill-fusion-backup-1.3.0-*")
-        self.assertEqual(files(backup / NAME), before)
-        self.assertEqual(files(target), files(self.src))
-        self.assertEqual(entries, {p: p.stat().st_mtime_ns for p in target.parent.glob("sf-*/SKILL.md")})
+            data = ("old " + name).encode("utf-8")
+            (folder / "SKILL.md").write_bytes(data)
+            app.OLD_ENTRIES[name] = hashlib.sha256(data).hexdigest()
+        return app, target
+
+    def assert_pair(self, parent):
+        self.assertEqual({p.name for p in parent.iterdir()}, {"sf-new", "sf-upgrade"})
+        for folder in parent.iterdir():
+            self.assertEqual(set(files(folder)), set(files(self.src)))
+            body = (folder / "SKILL.md").read_text("utf-8")
+            self.assertIn("name: " + folder.name + "\n", body)
+            self.assertNotIn("../skill-fusion", body)
+            self.assertIn("## 执行流程", body)
+            self.assertIn('"$' + folder.name + '"', (folder / "agents/openai.yaml").read_text("utf-8"))
+            self.assertEqual("多份技能" in body, folder.name == "sf-new")
+            self.assertEqual("记录旧版表现" in body, folder.name == "sf-upgrade")
+
+    def test_migrate_seven_to_two(self):
+        app, target = self.prior_entries(alternate=True)
+        before = files(target.parent)
+        self.assertEqual(len(app.OLD_ENTRIES), 6)
+        self.assertEqual(set(app.SHORTCUTS), {"new", "upgrade"})
+        self.assertIn("would upgrade 1.3.1", self.upgrade(app, True))
+        self.assertEqual(files(target.parent), before)
+        self.assertIn("Upgraded 1.3.1", self.upgrade(app))
+        backup, = target.parent.parent.glob("skill-fusion-backup-1.3.1-*")
+        self.assertEqual(files(backup), before)
+        self.assert_pair(target.parent)
+        self.assertIn("Already installed", self.launch())
+        self.assertFalse(self.dst.parent.exists())
+
+    def test_migration_preserves_custom_entry(self):
+        app, target = self.prior_entries()
+        custom = target.parent / "sf-test"
+        (custom / "personal.md").write_bytes(b"my notes")
+        before = files(custom)
+        self.assertIn("kept unchanged", self.upgrade(app))
+        self.assertEqual(files(custom), before)
+        self.assertEqual({p.name for p in target.parent.iterdir()}, {"sf-test", "sf-new", "sf-upgrade"})
+
+    def test_modified_legacy_command_stops_migration(self):
+        app, target = self.prior_entries()
+        (target.parent / "sf-upgrade" / "SKILL.md").write_bytes(b"edited")
+        before = files(self.home)
+        with self.assertRaisesRegex(app.InstallError, "conflict"):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
 
     def test_stock_120_upgrade_keeps_backup(self):
         app, target = self.make_legacy()
@@ -311,41 +349,46 @@ class Installer(unittest.TestCase):
         self.assertEqual(files(backup / NAME), before)
         self.assertEqual(files(target), files(self.src))
 
-    def test_shortcuts_are_opt_in(self):
+    def test_convert_portable_to_pair(self):
         self.launch()
         self.assertEqual(list(self.dst.parent.iterdir()), [self.dst])
-        self.assertIn("6 to add", self.launch("--check", "--shortcuts"))
+        self.assertIn("2 to add", self.launch("--check", "--shortcuts"))
         self.assertEqual(list(self.dst.parent.iterdir()), [self.dst])
         self.launch("--shortcuts")
+        self.assert_pair(self.dst.parent)
         before = files(self.home)
-        self.assertIn("6 unchanged", self.launch("--shortcuts"))
+        self.assertIn("2 unchanged", self.launch("--shortcuts"))
+        self.assertIn("Already installed", self.launch())
         self.assertEqual(files(self.home), before)
-        self.assertEqual(files(self.src), files(self.dst))
+        backup, = self.dst.parent.parent.glob("skill-fusion-backup-*")
+        self.assertEqual(files(backup / NAME), files(self.src))
 
-    def test_shortcuts_resolve_main_skill_and_correct_command(self):
+    def test_each_command_works_alone(self):
         self.launch("--agent", "claude-code", "--shortcuts")
         base = self.home / ".claude" / "skills"
-        main = (base / NAME / "SKILL.md").read_text("utf-8")
-        verbs = {"new", "research", "merge", "upgrade", "test", "resume"}
-        self.assertEqual(set(p.name for p in base.iterdir()), {NAME} | {"sf-" + v for v in verbs})
-        for v in verbs:
-            folder = base / ("sf-" + v)
-            text = (folder / "SKILL.md").read_text("utf-8")
-            self.assertIn("name: sf-" + v + "\n", text)
-            self.assertIn("`../skill-fusion/SKILL.md`", text)
-            self.assertIn(f"`{v}` command", text)
-            self.assertIn(f"| `{v}` ", main)
-            self.assertTrue((folder / "../skill-fusion/SKILL.md").samefile(base / NAME / "SKILL.md"))
+        self.assert_pair(base)
+        for folder in base.iterdir():
+            single = self.base / "solo" / folder.name
+            shutil.copytree(folder, single)
+            out = subprocess.check_output(
+                [sys.executable, "-I", "-B", "-S", single / "scripts/fusion.py",
+                 "check", "--skill", single], cwd=self.base, env=self.env, timeout=20)
+            self.assertIn(folder.name, out.decode("utf8"))
+
+    def test_restore_missing_command(self):
+        self.launch("--shortcuts")
+        (self.dst.parent / "sf-new").rename(self.base / "new-backup")
+        self.assertIn("1 to add", self.launch())
+        self.assert_pair(self.dst.parent)
 
     def test_collision_stops_before_any_writes(self):
-        folder = self.dst.parent / "sf-resume"
+        folder = self.dst.parent / "sf-upgrade"
         folder.mkdir(parents=True)
         (folder / "SKILL.md").write_text("my own skill", encoding="utf-8")
         before = files(self.home)
         for flags in [("--check",), ()]:
             self.assertIn("Shortcut conflict", self.launch("--shortcuts", *flags, ok=False))
             self.assertEqual(before, files(self.home))
-            self.assertFalse(self.dst.exists())
 
     def test_shortcuts_detect_shadow_in_other_home(self):
         (self.home / ".agents" / "skills" / "sf-new").mkdir(parents=True)
@@ -354,35 +397,40 @@ class Installer(unittest.TestCase):
 
     def test_shortcut_user_edits_untouched(self):
         self.launch("--shortcuts")
-        (self.dst.parent / "sf-test" / "custom.txt").write_text("keep", encoding="utf-8")
+        (self.dst.parent / "sf-new" / "custom.txt").write_text("keep", encoding="utf-8")
         before = files(self.home)
         self.assertIn("Shortcut conflict", self.launch("--shortcuts", ok=False))
+        self.assertIn("Shortcut conflict", self.launch(ok=False))
         self.assertEqual(files(self.home), before)
-        self.assertIn("Already installed", self.launch())
 
-    def test_shortcut_rollback_on_upgrade_error(self):
-        app, target = self.make_legacy(alternate=True)
+    def test_shortcut_rollback_on_second_failure(self):
+        app, target = self.prior_entries(alternate=True)
         before = files(self.home)
-        with patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()):
-            with patch.object(app, "activate", side_effect=PermissionError("busy")):
-                with self.assertRaises(PermissionError):
-                    app.install(shortcuts=True)
+        original = Path.rename
+
+        def fail_second(p, dest):
+            if dest == target.parent / "sf-upgrade" and p.parent.name.startswith(".fusion-stage-"):
+                raise PermissionError("busy")
+            return original(p, dest)
+
+        with patch.object(Path, "rename", fail_second), self.assertRaises(PermissionError):
+            self.upgrade(app)
         self.assertEqual(before, files(self.home))
-        self.assertEqual(list(target.parent.iterdir()), [target])
+        self.assertEqual(len(list(target.parent.iterdir())), 7)
 
     def test_shortcut_preserves_racing_file(self):
         app, target = self.make_legacy()
-        folder = target.parent / "sf-merge"
-        original = Path.mkdir
+        folder = target.parent / "sf-upgrade"
+        original = Path.rename
 
-        def collision(p, *args, **kwargs):
-            if p == folder:
-                original(p)
-                (p / "mine.txt").write_bytes(b"local")
-            return original(p, *args, **kwargs)
+        def collision(p, dest):
+            if dest == folder:
+                dest.mkdir()
+                (dest / "mine.txt").write_bytes(b"local")
+            return original(p, dest)
 
         with patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()):
-            with patch.object(Path, "mkdir", collision), self.assertRaises(FileExistsError):
+            with patch.object(Path, "rename", collision), self.assertRaises(OSError):
                 app.install(shortcuts=True)
         self.assertEqual(files(target), app.LEGACY)
         self.assertEqual((folder / "mine.txt").read_bytes(), b"local")
@@ -392,8 +440,8 @@ class Installer(unittest.TestCase):
     def test_windows_shortcuts(self):
         self.assertIn("CHECK OK", self.launch("--shortcuts", "--check", windows=True))
         self.assertFalse(self.dst.exists())
-        self.assertIn("sf-research", self.launch("--shortcuts", windows=True))
-        self.assertEqual(len(list(self.dst.parent.glob("sf-*/SKILL.md"))), 6)
+        self.assertIn("sf-upgrade", self.launch("--shortcuts", windows=True))
+        self.assert_pair(self.dst.parent)
 
     def test_installed_scout_runs_offline(self):
         self.launch()
@@ -427,7 +475,7 @@ class Installer(unittest.TestCase):
         self.assertIn("CHECK OK", self.launch("--check", windows=True))
         self.assertFalse(self.dst.exists())
         self.assertIn("READY", self.launch(windows=True))
-        self.assertEqual(files(self.src), files(self.dst))
+        self.assert_pair(self.dst.parent)
         self.assertIn("Already installed", self.launch(windows=True))
 
     @unittest.skipUnless(os.name == "nt", "Windows launcher")

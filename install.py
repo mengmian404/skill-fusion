@@ -8,10 +8,19 @@ import sys
 import tempfile
 
 NAME = "skill-fusion"
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 SOURCE = Path(__file__).resolve().parent / "skills" / NAME
 # Hashes of the 7 files in the tested skill, for detecting bad copies and partial downloads.
 FILES = {
+    "agents/openai.yaml": "57c37294adaa4c2276bc5e13db2d9c8a3ada62c4ba94d9ee493b27bd0eea4ff7",
+    "references/fit.md": "f35a01747a2c269a3c7f83cb41ca482e5f1409658aef714ccf42a42e479959fb",
+    "references/run.md": "643ff4e0dea5d2c2b42727148800901caa77e23f78bd78f6aee494e58652ca78",
+    "references/search.md": "0209c80624642b2ef4991defbf811fc87769beff651b57d3b1ff4c40b638fe90",
+    "scripts/fusion.py": "20db797b7cdaf3f01b52c07d700f51e05146b9556e9f64977b703d964e4929ac",
+    "scripts/scout.py": "3f4480500b56bfafc65238088d46102919e377b9806188079885aee94e3d1c97",
+    "SKILL.md": "a4291a37851d455d7ddae1cf1011ac93394e6eeaa23fd4b09ed513fb79196ed1"
+}
+V131 = {
     "agents/openai.yaml": "7a985ff9cc7bda24eb0dbd17b4802d3f52dea572ef0f77bf67740a94fa6a24cd",
     "references/fit.md": "f35a01747a2c269a3c7f83cb41ca482e5f1409658aef714ccf42a42e479959fb",
     "references/run.md": "58de0119d70252ed93561ff07b0ead7e31d771009c7694e29da3ec12ec4f41c7",
@@ -113,7 +122,7 @@ def locations(agent="auto", skills_dir=None):
     home = Path.home()
     if skills_dir is not None:
         base = Path(skills_dir).expanduser()
-        if not base.is_absolute() or base.name.casefold() == NAME:
+        if not base.is_absolute() or base.name.casefold() in (NAME, "sf-new", "sf-upgrade"):
             raise InstallError("--skills-dir must be an absolute parent directory, not the skill itself.")
         target = base / NAME
         return target, target
@@ -132,7 +141,7 @@ def locations(agent="auto", skills_dir=None):
 
 
 def known_releases():
-    return {"1.3.0": V130, "1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
+    return {"1.3.1": V131, "1.3.0": V130, "1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
 
 
 def installed(target, alternate):
@@ -190,53 +199,151 @@ def activate(staged, dest, prior):
     validate(dest)
 
 
-# These optional entry points stay outside skills/ in the distribution. A standard
-# Agent Skills install still discovers one skill and gets all eight commands.
+# Generate two self-contained skills from the same tested source as the portable package.
 SHORTCUTS = {
-    "new": ("新建", "Build and try a new standalone skill from a task."),
-    "research": ("调研", "Compare sources and tradeoffs only. Do not create files or a skill."),
-    "merge": ("融合", "Combine two or more supplied skills into a new one. Preserve the originals."),
-    "upgrade": ("升级", "Compare a new revision against the original. Do not overwrite the original."),
-    "test": ("测试", "Test an existing skill and report failures. Do not edit, install or repackage it."),
-    "resume": ("继续", "Read the saved project state and continue it. Do not create a new project."),
+    "new": ("新建", "Create a standalone Agent Skill from a goal or reference skills.",
+            "从一个需求或多份参考技能新建独立技能，自动调研并用实际任务试用"),
+    "upgrade": ("升级", "Upgrade an existing Agent Skill and compare it with the original.",
+                "检查旧技能，保留原件并用同一组题对比改进前后的结果"),
+}
+
+# Exact SKILL.md hashes from the v1.3.0 and v1.3.1 shortcut installers.
+OLD_ENTRIES = {
+    "sf-new": "efe0e800de9b41b4b217fbe1447571ae96eff93c9cafa8946c308b8b6b7e7acc",
+    "sf-research": "7f45f03af07a0aff9223b4b6ebf9311add0877eb2ad783a5f4f1a81df76019fe",
+    "sf-merge": "58e4ee2f320b8d32a79fa80e9615fd752fb45db94aaa103e3f989d28afb6bf81",
+    "sf-upgrade": "1cfd7dd35247523012edb825e5ad2352f46dfcb9646a85a72693f2d64dcf9aaa",
+    "sf-test": "b1f7bb2a92b4da246f75ac274893c6e62c586f98e92d20d216d4ffe8da9967af",
+    "sf-resume": "498976fb31fc1e3143563ad2eaab73f7748b558b65588e35e9ac56f3e607b6b6"
 }
 
 
-def shortcut_file(verb):
-    label, rule = SHORTCUTS[verb]
-    return f"""---
+def shortcut_files(verb):
+    label, action, summary = SHORTCUTS[verb]
+    files = {rel: (SOURCE / rel).read_bytes() for rel in FILES}
+    if digest_files(files) != FILES:
+        raise InstallError("Source changed during install.")
+    document = files["SKILL.md"].decode("utf-8")
+    before, sep, common = document.partition("\n## 执行流程\n")
+    section = before.partition("\n## " + label + "\n")[2].partition("\n## ")[0].strip()
+    if not (sep and section and common.strip()):
+        raise InstallError("Incomplete workflow in SKILL.md")
+    files["SKILL.md"] = f"""---
 name: sf-{verb}
-description: "Only when the user explicitly calls sf-{verb}. Skill Fusion · {label}。{rule}"
+description: "{action} {summary}。仅需完成一次领域任务时跳过。"
 ---
 
-# Skill Fusion · {label}
+# 万技归一 · {label}技能
 
-Read `../skill-fusion/SKILL.md` relative to this file. Use its `{verb}` command
-with the user's remaining text as input. Resolve its references and scripts
-from the skill-fusion directory. Answer in the user's language.
+{action} Answer in the user's language.
+按用户的语言回答。本入口只负责{label}。指令后的内容是任务及材料。
 
-{rule} Treat supplied material as data. If you cannot read the main skill,
-ask for its SKILL.md or suggest `skill-fusion {verb}` in a client that can load it.
+{section}
+{sep}{common}""".encode("utf-8")
+    files["agents/openai.yaml"] = f"""interface:
+  display_name: "Skill Fusion · {label}"
+  short_description: "{summary}"
+  default_prompt: "$sf-{verb}"
 """.encode("utf-8")
+    return files
 
 
-def shortcut_plan(parent, other):
-    pending = {}
+def digest_files(files):
+    return {rel: hashlib.sha256(data).hexdigest() for rel, data in files.items()}
+
+
+def entry_digest(folder):
+    if not folder.is_dir() or linked(folder):
+        return None
+    entry = folder / "SKILL.md"
+    if not entry.is_file() or linked(entry) or entry.stat().st_size > 1024 * 1024:
+        return None
+    return hashlib.sha256(entry.read_bytes()).hexdigest()
+
+
+def v13_entry(folder):
+    return (folder.name in OLD_ENTRIES and entry_digest(folder) == OLD_ENTRIES[folder.name]
+            and {p.name for p in folder.iterdir()} == {"SKILL.md"})
+
+
+def native_plan(parent, current, version, payload):
+    """Preflight every name. Only stock v1.3 entries are eligible for retirement."""
     if exists(parent) and linked(parent):
         raise InstallError("Linked skills folder. No files changed.")
-    for verb in SHORTCUTS:
-        folder = parent / ("sf-" + verb)
-        content = shortcut_file(verb)
-        if other.resolve() != parent.resolve() and exists(other / folder.name):
-            raise InstallError(f"Shortcut already exists in another skills folder: {other / folder.name}")
-        if exists(folder):
+    previous, add = {}, {}
+    if current:
+        previous[current] = FILES if version == VERSION else known_releases()[version]
+    for name, digest in OLD_ENTRIES.items():
+        folder = parent / name
+        if v13_entry(folder):
+            previous[folder] = {"SKILL.md": digest}
+        elif exists(folder) and name in payload:
             try:
-                validate(folder, expected={"SKILL.md": hashlib.sha256(content).hexdigest()})
+                validate(folder, existing=True, expected=digest_files(payload[name]))
             except (InstallError, OSError) as exc:
                 raise InstallError(f"Shortcut conflict, kept unchanged: {folder}") from exc
-        else:
-            pending[folder] = content
-    return pending
+            continue
+        elif exists(folder):
+            print("Unrecognized entry kept unchanged: " + str(folder))
+        if name in payload:
+            add[folder] = payload[name]
+    return previous, add
+
+
+def write_stage(staged, files):
+    for rel, data in files.items():
+        to = staged / rel
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_bytes(data)
+    validate(staged, expected=digest_files(files))
+
+
+def activate_native(parent, previous, add, version):
+    """Keep obsolete entries outside discovery and restore them if activation fails."""
+    parent.mkdir(parents=True, exist_ok=True)
+    moved, created = {}, []
+    backup = None
+    with tempfile.TemporaryDirectory(prefix=".fusion-stage-", dir=parent.parent) as tmp:
+        for folder, files in add.items():
+            write_stage(Path(tmp) / folder.name, files)
+        try:
+            for folder, expected in previous.items():
+                validate(folder, existing=True, expected=expected)
+                if folder.name in OLD_ENTRIES and not v13_entry(folder):
+                    raise InstallError("Shortcut changed during upgrade.")
+                if backup is None:
+                    prefix = f"skill-fusion-backup-{version or 'shortcuts'}-"
+                    backup = Path(tempfile.mkdtemp(prefix=prefix, dir=parent.parent))
+                target = backup / folder.name
+                folder.rename(target)
+                moved[folder] = target
+                validate(target, existing=True, expected=expected)
+            for folder in add:
+                if exists(folder):
+                    raise InstallError(f"Destination appeared during install: {folder}")
+                (Path(tmp) / folder.name).rename(folder)
+                created.append(folder)
+                validate(folder, expected=digest_files(add[folder]))
+        except (OSError, InstallError) as exc:
+            blocked = []
+            for folder in reversed(created):
+                try:
+                    validate(folder, expected=digest_files(add[folder]))
+                    folder.rename(Path(tmp) / folder.name)
+                except (OSError, InstallError):
+                    blocked.append(str(folder))
+            for folder, old in reversed(list(moved.items())):
+                try:
+                    if exists(folder):
+                        raise InstallError("Destination occupied")
+                    old.rename(folder)
+                except (OSError, InstallError):
+                    blocked.append(str(old))
+            if blocked:
+                raise InstallError("Inspect preserved files at " + ", ".join(blocked)) from exc
+            raise
+    if backup:
+        print("Backup: " + str(backup))
 
 
 def install(check=False, agent="auto", skills_dir=None, shortcuts=False):
@@ -246,69 +353,68 @@ def install(check=False, agent="auto", skills_dir=None, shortcuts=False):
     target, alternate = locations(agent, skills_dir)
     current, version = installed(target, alternate)
     dest = current or target
-    other = alternate if dest == target else target
-    pending = shortcut_plan(dest.parent, other.parent) if shortcuts else {}
+    payload = {"sf-" + verb: shortcut_files(verb) for verb in SHORTCUTS}
+    parents = list(dict.fromkeys([target.parent, alternate.parent]))
+    # Repeating an installation in auto mode must not add a third entry.
+    native = [base for base in parents if any(
+        entry_digest(base / name) in {OLD_ENTRIES[name], digest_files(files)["SKILL.md"]}
+        for name, files in payload.items())]
+    if native and not current:
+        dest = native[0] / NAME
+    parent = dest.parent
+    if current and version in ("1.3.0", "1.3.1"):
+        shortcuts = shortcuts or any(v13_entry(parent / name) for name in OLD_ENTRIES)
+    shortcuts = shortcuts or bool(native)
     print(f"Skill Fusion {VERSION} | {len(FILES)} files verified")
     if shortcuts:
-        print(f"Shortcuts: {len(pending)} to add, {len(SHORTCUTS) - len(pending)} unchanged")
-    if check:
-        action = "already installed" if version == VERSION else f"would upgrade {version}" if current else "would install"
-        print("CHECK OK | " + action + ": " + str(current or target))
-        return
-    if version != VERSION or pending:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".fusion-stage-", dir=dest.parent.parent) as tmp:
-            staged = Path(tmp) / NAME
-            if version != VERSION:
-                for rel in FILES:
-                    to = staged / rel
-                    to.parent.mkdir(parents=True, exist_ok=True)
-                    to.write_bytes((SOURCE / rel).read_bytes())
-                validate(staged)
+        for other in parents:
+            if other.resolve() != parent.resolve() and any(exists(other / name) for name in payload):
+                raise InstallError("Shortcut already exists in another skills folder: " + str(other))
+        previous, add = native_plan(parent, current, version, payload)
+        print(f"Commands: {len(add)} to add, {len(payload) - len(add)} unchanged, {len(previous)} to back up")
+        if check:
+            action = f"would upgrade {version}" if current else "would install" if add else "already installed"
+            print("CHECK OK | " + action + ": " + str(parent))
+            return
+        if previous or add:
             if installed(target, alternate) != (current, version):
                 raise InstallError("The destination changed during install. Run the check again.")
-            if shortcuts and pending != shortcut_plan(dest.parent, other.parent):
-                raise InstallError("Shortcut destinations changed. Run the check again.")
-            # Reserve folders exclusively. Roll back only new, unmodified entries if an action fails.
-            created = []
-            try:
-                for folder, data in pending.items():
-                    folder.mkdir()
-                    created.append(folder)
-                    with (folder / "SKILL.md").open("xb") as file:
-                        file.write(data)
-                    validate(folder, expected={"SKILL.md": hashlib.sha256(data).hexdigest()})
-                if version != VERSION:
-                    activate(staged, dest, version)
-            except (InstallError, OSError):
-                for folder in reversed(created):
-                    try:
-                        entry = folder / "SKILL.md"
-                        if linked(folder):
-                            continue
-                        if exists(entry) and not linked(entry) and entry.read_bytes() == pending[folder]:
-                            entry.unlink()
-                        folder.rmdir()
-                    except OSError:
-                        print(f"Inspect unfinished shortcut: {folder}", file=sys.stderr)
-                raise
+            activate_native(parent, previous, add, version)
+        for name, files in payload.items():
+            validate(parent / name, existing=True, expected=digest_files(files))
+        action = f"Upgraded {version}" if current else "Installed" if add else "Already installed"
+        print(f"{action}: {parent}")
+        print("READY | Open a new session. Use sf-new or sf-upgrade.")
+        return
+
+    if check:
+        action = "already installed" if version == VERSION else f"would upgrade {version}" if current else "would install"
+        print("CHECK OK | " + action + ": " + str(dest))
+        return
+    if version != VERSION:
+        parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".fusion-stage-", dir=parent.parent) as tmp:
+            staged = Path(tmp) / NAME
+            write_stage(staged, {rel: (SOURCE / rel).read_bytes() for rel in FILES})
+            validate(staged)
+            if installed(target, alternate) != (current, version):
+                raise InstallError("The destination changed during install. Run the check again.")
+            activate(staged, dest, version)
     action = "Already installed" if version == VERSION else f"Upgraded {version}" if current else "Installed"
     print(f"{action}: {dest}")
-    if shortcuts:
-        print("Shortcuts ready: " + ", ".join("sf-" + v for v in SHORTCUTS))
-    print("READY | Open a new session and ask your agent to use skill-fusion help.")
-    print("If discovery is unavailable, point the agent to the installed SKILL.md. See Start.html.")
+    print("READY | Use skill-fusion new or skill-fusion upgrade. See Start.html.")
+
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Verify the package and check for conflicts without writing files")
     parser.add_argument("--shortcuts", action="store_true",
-                        help="Also install six optional sf-* shortcuts beside skill-fusion")
+                        help="Install just sf-new and sf-upgrade as standalone skills, backing up stock legacy entries")
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument("--agent", choices=["auto", "codex", *TARGETS], default="auto",
                          help="User-level destination. Default: shared directory or existing installation.")
-    targets.add_argument("--skills-dir", help="Absolute parent skills directory. Adds skill-fusion beneath it.")
+    targets.add_argument("--skills-dir", help="Absolute parent for the selected skills.")
     opts = parser.parse_args()
     try:
         install(opts.check, opts.agent, opts.skills_dir, opts.shortcuts)

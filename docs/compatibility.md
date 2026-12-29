@@ -1,14 +1,14 @@
-# v1.3.1 跨客户端验证记录
+# v1.4.0 跨客户端验证记录
 
-[中文首页](../README.md) · [指令用法](commands.md) · [按客户端安装](agents.md) · [v1.3.0 记录](https://github.com/mengmian404/skill-fusion/blob/v1.3.0/docs/compatibility.md) · [English](#english) · [v1.1.0 原始案例](validation.md)
+[中文首页](../README.md) · [指令用法](commands.md) · [按客户端安装](agents.md) · [English](#english)
 
-2026 年 12 月 30 日，Windows x64，本地时间。另见[八条指令与断点恢复实测](command-checks.md)。
+2026 年 12 月 30 日，Windows x64，本地时间。另见[两条指令的实测记录](command-checks.md)。
 
 ## 实际客户端
 
-用 Codex CLI 0.180.0-alpha.5.1 在隔离目录里重新加载安装好的七个入口。`skills/list` 列出了主技能和六个短入口，全部为 `enabled`。逐一发出八个点名请求，本机测试端点只核对本次公开的技能正文和输入，随后停止。八次都加载了目标入口。实际任务由当前会话另行执行，见[指令实测](command-checks.md)。
+在隔离目录里安装，再用本机安装的副本复查。Codex CLI 0.180.0-alpha.5.1 的 `skills/list` 每次只列出两个 Skill Fusion 入口，`sf-new` 和 `sf-upgrade` 均为启用状态。六次点名请求各自只展开了正确的技能。测试端点在模型推理前停止。
 
-Gemini CLI 和 OpenCode 的发现检查见 [v1.3.0 记录](https://github.com/mengmian404/skill-fusion/blob/v1.3.0/docs/compatibility.md)。本次没有重测它们的模型行为或交互菜单。
+Gemini CLI 和 OpenCode 的历史发现检查见 [v1.3.0 记录](https://github.com/mengmian404/skill-fusion/blob/v1.3.0/docs/compatibility.md)。本次没有重测它们的交互菜单或模型行为。
 
 ## 安装工具
 
@@ -22,14 +22,14 @@ Gemini CLI 和 OpenCode 的发现检查见 [v1.3.0 记录](https://github.com/me
 
 ## 本地工作流
 
-- Python 3.12 下通过 99 项工作流测试和 40 项安装测试。其中包括只读检查、损坏记录、多轮项目、重复安装、短入口重名和安装失败回滚。
-- 用实际 ZIP 在临时用户目录验证 Windows 启动脚本、首次安装、重复安装、六个可选短入口，以及从 v1.0.0、v1.1.0、v1.2.0、v1.3.0 原地升级。逐份比对旧备份和新版 7 个技能文件。
-- 离线指令页在 Edge 下测试了 1320、790、375 和 320 像素四种宽度。每种宽度核对八个主指令的五种调用方式和六个短入口的三种调用方式，共 58 种组合。另查复制失败时的选中回退、切换指令保留输入、预览文本和无网络请求。
+- Python 3.12 下通过 99 项工作流测试和 43 项安装测试。覆盖两份技能分别独立运行、重复安装、旧入口迁移、同名冲突、保留用户改动和第二份安装失败时恢复旧版。
+- 从实际 ZIP 验证 Windows 首次安装、重复安装，以及从 v1.0.0、v1.1.0、v1.2.0、v1.3.0 和 v1.3.1 升级。后两版先安装原有六个快捷入口。迁移后只保留两个独立入口，逐文件比对备份和新文件。
+- 用 Edge 离线测试 `Start.html`。1320、790、375、320 像素四种宽度各核对 16 种组合。两条指令分别覆盖独立包和通用包的三种写法、读取仓库、直接粘贴。还检查了复制、剪贴板不可用时选中文本、切换时保留各自输入、无横向溢出及无外部请求。
 
-[文件校验与测试范围](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/installation-checks.json) · [技能源码](../skills/skill-fusion/SKILL.md)
+[安装包摘要及验证范围](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/installation-checks.json) · [技能源码](../skills/skill-fusion/SKILL.md)
 
 ## English
 
-On Windows x64, Codex CLI 0.180.0-alpha.5.1 listed the seven entries. Eight explicit invocations loaded the expected instructions in a local request capture test. The endpoint stopped before inference. The [separate workflow exercise](command-checks.md#english) used one session and local scripts. The skills CLI 1.13.1 installation check covered 78 targets sharing 21 paths in a synthetic project. Earlier Gemini CLI and OpenCode discovery results belong to v1.3.0.
+On Windows x64, Codex CLI listed exactly two Skill Fusion entries. Six explicit loading checks stopped before inference. The [workflow replay](command-checks.md#english) ran separately. The skills CLI 1.13.1 installation matrix covered 78 targets sharing 21 paths in a synthetic project. It measures installation paths and local scripts. Individual client behavior, automatic selection and model quality require separate tests.
 
-The local suites passed 99 workflow and 40 installer tests. Archive checks included upgrades from v1.0.0, v1.1.0, v1.2.0 and v1.3.0. We verified 58 prompt combinations at each of four viewport widths. We have no cross-model quality or automatic routing results.
+The local suites passed 99 workflow and 43 installer tests. Archive checks covered fresh installs, repeat installs and migration from five releases through v1.3.1. The offline page passed 16 combinations at each of four widths.

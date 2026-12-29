@@ -1,31 +1,23 @@
 # Skill Fusion
 
-[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.1)
+[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-fusion/releases/tag/v1.4.0)
 
 ![Describe a task. Get a skill you can test in a fresh chat.](docs/fusion-en.png)
 
-**An Agent Skill that builds other skills.** Describe a recurring task. Skill Fusion compares existing skills, examples and failure cases. It turns useful steps into a standalone `SKILL.md` and records why it kept them, along with sources and test results.
-
-Use the [Agent Skills format](https://agentskills.io/specification) with a compatible client such as Claude Code, Cursor, Gemini CLI, GitHub Copilot, OpenCode, OpenClaw or Codex. If your agent only accepts text, [paste this self-contained prompt](docs/portable.md#english).
+**Build a reusable skill from a recurring task, or fix a skill that fell short.** Skill Fusion compares sources and tries concrete examples. The resulting skill works on its own.
 
 ## Commands
 
-One installation includes all eight commands. In your agent's chat, try `Use skill-fusion research data visualization`. Use your own skill locations in place of `./chart` and `./stats`.
-
-| Command | Example for your agent | Result |
+| Goal | What to send your agent | What you get |
 | --- | --- | --- |
-| `new` | `Use skill-fusion new paper charts` | Build a standalone skill and try it on a fresh case |
-| `research` | `Use skill-fusion research error bars` | Compare sources and tradeoffs only |
-| `merge` | `Use skill-fusion merge ./chart and ./stats for chart review` | Resolve conflicts and create a separate skill |
-| `upgrade` | `Use skill-fusion upgrade ./chart to check error bars` | Keep the original and compare both versions |
-| `test` | `Use skill-fusion test ./chart` | Report failures without editing the skill |
-| `resume` | `Use skill-fusion resume chart` | Continue a saved project |
-| `status` | `Use skill-fusion status chart` | Read progress and the next step |
-| `help` | `Use skill-fusion help` | Show the menu and examples |
+| `sf-new` | `Use sf-new to create a release notes skill that excludes withdrawn features.` | A standalone skill, sources and trial results |
+| `sf-upgrade` | `Use sf-upgrade on ./release-notes to distinguish pilots from full releases.` | A separate revision and a comparison on the same inputs. The original stays intact. |
 
-For `test`, `merge` or `upgrade`, supply file paths or unambiguous local skill names. For `resume` and `status`, a project name or path is optional. If multiple projects match, the agent asks which one to use. You can also describe your task in natural language.
+To combine several skills, give them to `sf-new` as references. To resume, repeat the command with “continue the last project”. For a review, ask `sf-upgrade` to “check only, leave files unchanged”.
 
-[Install](#quick-start) · [Enable six optional shortcuts such as `sf-merge`](docs/commands.md#english) · [See the eight commands in use](docs/command-checks.md#english) · [Try the sample](docs/try-it.md)
+[Download both commands](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/Skill-Fusion-1.4.0-Commands.zip) · [Usage examples](docs/commands.md#english) · [Workflow checks](docs/command-checks.md#english) · [Chat-only prompt](docs/portable.md#english)
+
+The portable `npx` package uses `skill-fusion new` and `skill-fusion upgrade`. See the [client guide](docs/agents.md#english) for tools that support [Agent Skills](https://agentskills.io/specification).
 
 ## Will the skill work in a fresh chat?
 
@@ -47,27 +39,26 @@ The chat was explicitly told to use the skill. It had no scoring rubric. This si
 
 ## Quick start
 
-Use the [skills CLI](https://github.com/vercel-labs/skills) with Node.js 22.20+ in your project directory. Choose the clients and scope when prompted.
+For two entries in your client’s skill picker, choose one of the following.
+
+- For a fresh install, [unzip the commands](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/Skill-Fusion-1.4.0-Commands.zip) and put `sf-new/` and `sf-upgrade/` in your client’s skills directory. Either folder can run on its own.
+- To migrate from a previous version, [extract the full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/Skill-Fusion-1.4.0-Installer.zip). Run `Install-Windows.cmd` on Windows or `python -I -B -S install.py --shortcuts` elsewhere. The installer requires Python 3.10+, backs up stock copies and stops on a modified destination. See the [migration guide](docs/agents.md#english).
+
+If you prefer a single portable package, [download the skill ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/skill-fusion-1.4.0.zip) or run the [skills CLI](https://github.com/vercel-labs/skills) from your project.
 
 ~~~sh
 npx skills add mengmian404/skill-fusion --skill skill-fusion
 ~~~
 
-Or [download the skill folder as a ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/skill-fusion-1.3.1.zip) and put the extracted `skill-fusion/` directory in the skills directory your client reads. Keep its scripts and references together. The [full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/Skill-Fusion-1.3.1-Installer.zip) also includes an offline prompt builder and an installer with backup support.
-
-[Client paths and invocation examples](docs/agents.md#english) · [Compatibility checks](docs/compatibility.md#english) · [Source](skills/skill-fusion/SKILL.md)
-
-## Build your first skill
-
-Start a fresh session and describe a task with a specific failure you care about.
+Start a fresh conversation and try the portable package.
 
 ~~~text
-Use skill-fusion to build a skill for writing release notes. Test it on a mock commit history where a feature was added and then reverted before release. Leave the reverted feature out of the notes.
+Use skill-fusion new to create a release notes skill. Test it on sample commits that include a change withdrawn before launch.
 ~~~
 
-For a narrower request, ask for research only. For upgrades, point to the original skill and ask to keep it for comparison.
+[Client paths and examples](docs/agents.md#english) · [Compatibility checks](docs/compatibility.md#english) · [Source](skills/skill-fusion/SKILL.md)
 
-Research requires access to sources. The local workflow needs file access, a shell and Python 3.10+ with the standard library. Chat-only mode provides text and manual checks without automatic discovery, persistent project files or script execution.
+Web research requires access to sources. Local checks, persistent projects and packaging require file access, a shell and Python 3.10+. The [chat-only prompt](docs/portable.md#english) provides text and manual checks.
 
 ## What you get
 
@@ -85,7 +76,7 @@ With local execution enabled, look under `outputs/Skill-Fusion/runs/` in your wo
 
 In v1.0.0, two identical outputs labeled “fail” and “pass” could count as a gain. In v1.1.0, the same pair is flagged for review. The comparison still accepts distinct outputs tested under matching conditions.
 
-[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.1)
+[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-fusion/releases/tag/v1.4.0)
 
 To run the local tests from the repository root, use Python 3.10+.
 
