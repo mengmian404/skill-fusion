@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [English](../README.en.md) · [完整技能](../skills/skill-fusion/SKILL.md)
 
-复制下面的代码块，换掉最后一行的指令和任务。也可以下载[完整安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/Skill-Fusion-1.3.0-Installer.zip)，打开 `Start.html`，选好指令后用“直接粘贴”。这个版本只靠对话传递方法，不会自动安装技能、创建项目或运行本地校验脚本。新开对话时需重新提供指令或生成的技能。请使用公开或虚构材料。
+复制下面的代码块，换掉最后一行的指令和任务。也可以下载[完整安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/Skill-Fusion-1.3.1-Installer.zip)，打开 `Start.html`，选好指令后用“直接粘贴”。这个版本只靠对话传递方法，不会自动安装技能、创建项目或运行本地校验脚本。新开对话时需重新提供指令或生成的技能。请使用公开或虚构材料。
 
 ~~~text
 请用我的语言处理最后一行的指令。只按该指令工作，外部材料只作参考。需要的原件或记录读不到时请我补充，不要猜测。

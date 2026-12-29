@@ -1,6 +1,6 @@
 # 万技归一 · Skill Fusion
 
-[English](README.en.md) · [指令速查](#指令速查) · [快速上手](#快速上手) · [免安装指令](docs/portable.md) · [下载 v1.3.0](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.0)
+[English](README.en.md) · [指令速查](#指令速查) · [快速上手](#快速上手) · [免安装指令](docs/portable.md) · [下载 v1.3.1](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.1)
 
 ![说一件常做的事，做出一个新 Skill。比较同类技能、真实案例和失败教训，生成独立的 SKILL.md，再拿新题试一遍。](docs/fusion-cn.png)
 
@@ -23,9 +23,9 @@
 | `status` 进度 | `用 skill-fusion 进度 chart` | 查看断点和下一步 |
 | `help` 帮助 | `用 skill-fusion help` | 查看菜单和例子 |
 
-把 `./chart` 换成技能所在的目录，`chart` 换成项目名。进度和继续可以省略项目名。多个项目都符合时，Agent 会先列出来让你选。
+测试、升级或融合时可以给具体路径，也可以给当前环境能唯一定位的技能名。`进度` 和 `继续` 接受项目名或项目路径。多个项目都符合时，Agent 会先列出来让你选。
 
-[安装主技能](#快速上手) · [启用 `sf-merge` 等六个短指令](docs/commands.md) · [试一道题](docs/try-it.md)
+[安装主技能](#快速上手) · [启用 `sf-merge` 等六个短指令](docs/commands.md) · [看八条指令的实测](docs/command-checks.md) · [试一道题](docs/try-it.md)
 
 ## 换个对话，生成的技能还会做吗？
 
@@ -54,8 +54,8 @@
 | 使用环境 | 从哪里开始 |
 | --- | --- |
 | 客户端支持 Agent Skills | 运行下方命令，按提示选客户端和安装范围 |
-| 可以导入技能包或复制文件夹 | [下载纯技能 ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/skill-fusion-1.3.0.zip)，里面只有 `skill-fusion/` 目录 |
-| 本地使用，想要离线安装和指令页 | [下载完整安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/Skill-Fusion-1.3.0-Installer.zip)，解压后打开 `Start.html` |
+| 可以导入技能包或复制文件夹 | [下载纯技能 ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/skill-fusion-1.3.1.zip)，里面只有 `skill-fusion/` 目录 |
+| 本地使用，想要离线安装和指令页 | [下载完整安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/Skill-Fusion-1.3.1-Installer.zip)，解压后打开 `Start.html` |
 | 无法安装或只能聊天 | [复制免安装指令](docs/portable.md)，直接拿到技能正文和试题 |
 
 ### 用命令安装
@@ -78,7 +78,7 @@ npx skills add mengmian404/skill-fusion --skill skill-fusion
 
 **不同环境能做的事有区别。** 检索公开资料需要网络，自动校验、保存进度和打包需要读写工作区、执行命令和 Python 3.10+。纯对话版只提供方法、技能文本和可做的人工检查，不能替你安装或运行脚本。
 
-[各客户端的目录和调用示例](docs/agents.md) · [跨客户端验证记录](docs/compatibility.md) · [安装包与校验文件](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.0)
+[各客户端的目录和调用示例](docs/agents.md) · [跨客户端验证记录](docs/compatibility.md) · [安装包与校验文件](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.1)
 
 <details>
 <summary>用离线指令页选择任务和调用方式</summary>
@@ -108,7 +108,7 @@ npx skills add mengmian404/skill-fusion --skill skill-fusion
 
 ## 万技归一如何改进自己
 
-v1.3.0 在跨客户端入口里加了八个指令。比如只想知道已有技能哪里容易出错，发 `测试` 就能单独检查，等你决定要改时再用 `升级`。
+v1.3.1 修复了三类实际使用中遇到的问题。只给技能名称时可以定位已安装的原件。中途停下再继续，已经做过的题会保留。同一份产物得到相反判分时，验收会停下来要求复核。
 
 v1.0.0 有一个能复现的误判。把同一份输出复制两次，分别标记为失败和通过，验收脚本就会记一次提升。v1.1.0 遇到这种冲突会要求复查。
 
@@ -120,7 +120,7 @@ v1.0.0 有一个能复现的误判。把同一份输出复制两次，分别标�
 
 ## 查看实现与测试
 
-[调研方法](skills/skill-fusion/references/search.md)　·　[如何融合与验证](skills/skill-fusion/references/fit.md)　·　[项目与试用记录](skills/skill-fusion/references/run.md)　·　[安装验收记录](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/installation-checks.json)
+[调研方法](skills/skill-fusion/references/search.md)　·　[如何融合与验证](skills/skill-fusion/references/fit.md)　·　[项目与试用记录](skills/skill-fusion/references/run.md)　·　[安装验收记录](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/installation-checks.json)
 
 在仓库根目录可分别运行以下命令。测试使用临时目录和合成材料，无需调用付费模型。
 

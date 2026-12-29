@@ -284,6 +284,23 @@ class Installer(unittest.TestCase):
         self.launch(ok=False)
         self.assertFalse((self.pkg / "relative").exists())
 
+    def test_stock_130_upgrade_keeps_shortcuts(self):
+        app, target = self.make_legacy()
+        app.V130, app.LEGACY = app.LEGACY, {}
+        before = files(target)
+        for verb in app.SHORTCUTS:
+            folder = target.parent / ("sf-" + verb)
+            folder.mkdir()
+            (folder / "SKILL.md").write_bytes(app.shortcut_file(verb))
+        entries = {p: p.stat().st_mtime_ns for p in target.parent.glob("sf-*/SKILL.md")}
+        self.assertIn("would upgrade 1.3.0", self.upgrade(app, True))
+        with patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            app.install(shortcuts=True)
+        backup, = target.parent.parent.glob("skill-fusion-backup-1.3.0-*")
+        self.assertEqual(files(backup / NAME), before)
+        self.assertEqual(files(target), files(self.src))
+        self.assertEqual(entries, {p: p.stat().st_mtime_ns for p in target.parent.glob("sf-*/SKILL.md")})
+
     def test_stock_120_upgrade_keeps_backup(self):
         app, target = self.make_legacy()
         app.V120, app.LEGACY = app.LEGACY, {}

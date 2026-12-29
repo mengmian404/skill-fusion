@@ -29,6 +29,97 @@ class Commands(unittest.TestCase):
         return {p.relative_to(self.root): (p.read_bytes(), p.stat().st_mtime_ns) if p.is_file() else None
                 for p in self.root.rglob("*")}
 
+    def working_dir(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+
+    def test_locate_direct_path_and_entry(self):
+        self.working_dir()
+        self.assertEqual(f.cli(["locate", "--skill", "chart"]), {"skills": [str(self.pkg.resolve())]})
+        self.assertEqual(f.cli(["locate", "--skill", str(self.entry)]), f.locate_skills(["./chart"]))
+
+    def test_locate_shared_and_installed_name(self):
+        self.working_dir()
+        write(self.root / ".agents/skills/summary/SKILL.md", self.entry.read_text().replace("chart", "summary"))
+        external = self.root / "other/skills"
+        write(external / "note/SKILL.md", self.entry.read_text().replace("chart", "note"))
+        with patch.object(f, "__file__", str(external / "skill-fusion/scripts/fusion.py")):
+            v = f.cli(["locate", "--skill", "summary", "note"])
+            self.assertEqual([Path(p).name for p in v["skills"]], ["summary", "note"])
+            self.assertEqual(f.cli(["check", "--skill", "note"])["packaging"], "pass")
+            with self.assertRaises(ValueError):
+                f.cli(["check", "--skill", "./note"])
+
+    def test_locate_detects_collisions(self):
+        self.working_dir()
+        write(self.root / ".agents/skills/chart/SKILL.md", self.entry.read_bytes().decode())
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "ambiguous skill"):
+            f.cli(["check", "--skill", "chart"])
+        self.assertEqual(f.cli(["check", "--skill", "./chart"])["skill"], "chart")
+        self.assertEqual(before, self.snapshot())
+
+    def test_locate_repeated_source(self):
+        with self.assertRaisesRegex(ValueError, "same skill"):
+            f.cli(["locate", "--skill", str(self.pkg), str(self.entry)])
+
+    def test_project_choice_never_guesses(self):
+        self.working_dir()
+        self.assertEqual(f.cli(["status"])["action"], "locate")
+        args = ["start", "--name", "chart", "--topic", "chart notes"]
+        first = f.cli(args)
+        self.assertEqual(f.cli(["status"]), first)
+        self.assertEqual(f.cli(["status", "--project", "chart"]), first)
+        second = f.cli(args + ["--refresh"])
+        before = self.snapshot()
+        for args in (["status"], ["status", "--project", "chart"]):
+            result = f.cli(args)
+            self.assertEqual(result["action"], "choose")
+            self.assertEqual(len(result["projects"]), 2)
+        self.assertEqual(f.cli(["status", "--project", "chart-r2"]), second)
+        self.assertEqual(f.cli(["status", "--project", "missing"])["action"], "locate")
+        self.assertEqual(f.cli(["status", "--project", first["project"]]), first)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_no_auto_selection_with_unreadable_sibling(self):
+        self.working_dir()
+        f.cli(["start", "--name", "notes", "--topic", "brief"])
+        write(self.root / "outputs/Skill-Fusion/runs/other/brief.json", "{")
+        self.assertEqual(f.cli(["status"])["action"], "choose")
+        self.assertEqual(f.cli(["status", "--project", "notes"])["name"], "notes")
+
+    def test_transient_windows_lock(self):
+        src = self.root / "staging"
+        src.mkdir()
+        dst = self.root / "final"
+        rename = Path.rename
+        seen = []
+        def busy(p, target):
+            seen.append(target)
+            if len(seen) == 1:
+                error = PermissionError("held briefly")
+                error.winerror = 32
+                raise error
+            return rename(p, target)
+        with patch.object(Path, "rename", busy), patch.object(f.time, "sleep"):
+            f.commit_trial(src, dst)
+        self.assertEqual(seen, [dst, dst])
+        self.assertTrue(dst.is_dir())
+
+    def test_trial_race_preserves_new_target(self):
+        dst = self.root / "other"
+        def race(p, target):
+            target.mkdir()
+            write(target / "keep", "another trial")
+            error = PermissionError("locked")
+            error.winerror = 5
+            raise error
+        with patch.object(Path, "rename", race), patch.object(f.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                f.commit_trial(self.pkg, dst)
+        self.assertEqual((dst / "keep").read_text(), "another trial")
+        self.assertTrue(self.entry.exists())
+
     def test_check_is_static_and_read_only(self):
         write(self.pkg / "scripts" / "unused.py",
               'raise RuntimeError("the checker must never execute this file")\n')
@@ -120,7 +211,11 @@ class Workflow(unittest.TestCase):
         return f.cli([key,"--project",str(self.p)])
     def prepare(self):
         self.setup_files()
-        r=self.run_stage("freeze")
+        # Each synthetic fixture needs a clean round, including explicit re-tests.
+        if f.current(self.p):
+            r=f.cli(["freeze","--project",str(self.p),"--retest"])
+        else:
+            r=self.run_stage("freeze")
         t=Path(r["trial"])
         z=read(t/"results.json")
         z.update(environment="synthetic",comparison="workflow testing only")
@@ -233,6 +328,56 @@ class Workflow(unittest.TestCase):
         try: os.link(self.p/"unshared.md",self.c/"assets/link")
         except OSError as e: self.skipTest(str(e))
         self.expect_error()
+    def test_unchanged_freeze_keeps_pending_results(self):
+        self.setup_files()
+        first = self.run_stage("freeze")
+        r = read(self.t / "results.json")
+        write(self.t / "artifacts/first.txt", "real output")
+        r["runs"][0].update(mode="session", actual="@artifacts/first.txt", passed=[True], note="ran")
+        write(self.t / "results.json", r)
+        again = self.run_stage("freeze")
+        self.assertFalse(first["reused"])
+        self.assertTrue(again["reused"])
+        self.assertEqual(first["trial"], again["trial"])
+        self.assertEqual(again["progress"], dict(total=3, recorded=1, executed=1, pending=["edge", "negative"]))
+        self.assertEqual(read(self.t / "results.json"), r)
+        self.assertEqual(len(list((self.p / "trials").iterdir())), 1)
+
+    def test_incomplete_or_static_run_not_counted_as_executed(self):
+        r = self.prepare()
+        r["runs"][0].update(note="")
+        r["runs"][1].update(mode="review")
+        r["runs"][2].update(mode="skip", actual="unavailable", passed=[])
+        write(self.t / "results.json", r)
+        self.assertEqual(self.run_stage("status")["progress"],
+                         dict(total=3, recorded=2, executed=0, pending=["normal"]))
+
+    def test_sealed_freeze_reuse_and_explicit_retest(self):
+        self.prepare()
+        sealed = self.run_stage("finish")
+        before = (self.t / "receipt.json").read_bytes()
+        again = self.run_stage("freeze")
+        self.assertEqual(again["trial"], sealed["trial"])
+        self.assertEqual(again["action"], "deliver")
+        self.assertTrue(again["reused"])
+        other = f.cli(["freeze", "--project", str(self.p), "--retest"])
+        self.assertFalse(other["reused"])
+        self.assertNotEqual(again["trial"], other["trial"])
+        self.assertEqual((self.t / "receipt.json").read_bytes(), before)
+
+    def test_new_inputs_need_new_snapshot(self):
+        self.prepare()
+        write(self.c / "references/use.md", "updated")
+        result = self.run_stage("freeze")
+        self.assertFalse(result["reused"])
+        self.assertEqual(Path(result["trial"]).name, "t0002")
+
+    def test_reuse_never_accepts_changed_snapshot(self):
+        self.prepare()
+        write(self.t / "snapshot" / self.name / "SKILL.md", self.doc + "changed")
+        self.expect_error()
+        self.assertEqual(len(list((self.p / "trials").iterdir())), 1)
+
     def test_trial_changes(self):
         for what in (self.c/"references/use.md",self.t/"snapshot"/self.name/"SKILL.md",
                      self.p/"cases.json",self.p/"evidence.json"):
@@ -391,6 +536,33 @@ class Workflow(unittest.TestCase):
         v["runs"][0].update(mode="isolated",same_conditions=True,
             baseline=dict(mode="isolated",actual="@artifacts/old.txt",passed=[False]))
         return v
+
+    def test_same_file_session_score_conflict(self):
+        v = self.prepare()
+        v["runs"][0]["baseline"] = dict(mode="session", actual="@artifacts/normal.txt", passed=[False])
+        result = self.finish_result(v)
+        self.assertEqual(result["state"], "revise")
+        self.assertNotIn("zip", result)
+        self.assertIn("判分冲突", result["failures"][0])
+
+    def test_mixed_mode_copied_score_conflict(self):
+        v = self.prepare()
+        write(self.t / "artifacts/copy.txt", (self.t / "artifacts/normal.txt").read_text())
+        v["runs"][0]["baseline"] = dict(mode="isolated", actual="@artifacts/copy.txt", passed=[False])
+        self.assertEqual(self.finish_result(v)["action"], "repair")
+
+    def test_sealed_legacy_conflict_read_only(self):
+        v = self.prepare()
+        v["runs"][0]["baseline"] = dict(mode="session", actual="@artifacts/normal.txt", passed=[False])
+        with patch.object(f, "score_conflict", return_value=False):
+            old = self.finish_result(v)
+        self.assertEqual(old["state"], "tested")
+        before = {p: p.read_bytes() for p in self.t.rglob("*") if p.is_file()}
+        out = self.run_stage("status")
+        self.assertEqual(out["action"], "repair")
+        self.assertNotIn("zip", out)
+        self.assertNotIn("sha256", out)
+        self.assertEqual(before, {p: p.read_bytes() for p in self.t.rglob("*") if p.is_file()})
 
     def test_conflict_from_copied_artifacts(self):
         v=self.isolated_results()

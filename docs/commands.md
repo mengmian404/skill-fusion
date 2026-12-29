@@ -4,6 +4,14 @@
 
 装好主技能后，就能在 **Agent 对话框** 里使用 [八个指令](../README.md#指令速查)。保留原先的自然语言用法。下面的对话示例每次选一行，路径换成自己的。只有安装命令需要在终端运行。
 
+## 先试已有技能
+
+~~~text
+用 skill-fusion 测试 skill-fusion
+~~~
+
+最后一个 `skill-fusion` 是被检查的技能名。使用本地脚本时，会在当前目录、工作区的 `.agents/skills/` 和主技能旁边查找。多份同名技能会列出位置，这时用 `./skill-fusion` 指当前目录下的那一份。也可以直接给包含 `SKILL.md` 的具体文件夹。融合时同一份原件不能算两个来源。
+
 ## 从调研到升级
 
 ~~~text
@@ -29,6 +37,8 @@
 用 skill-fusion help merge
 ~~~
 
+如果只完成了第一题，`进度` 会列出还没做完的题号。`继续` 沿用原轮次的记录。多个版本都叫 `release-notes` 时，写 `release-notes-r2` 或给完整项目路径。已封存的结果保留不动。[看一次从第 2 题继续的实测](command-checks.md)。
+
 ## 六个短指令
 
 如果经常只用其中一两个功能，可以让安装器一并创建六个独立入口。安装一次以后，选客户端支持的写法。
@@ -46,7 +56,7 @@
 
 ### 安装短指令
 
-[下载完整安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/Skill-Fusion-1.3.0-Installer.zip)，解压后进入包含 `install.py` 的目录。Windows 可运行 `Install-Windows.cmd --shortcuts`。使用 Python 3.10+ 时，下面第一行只检查，第二行才安装。
+[下载完整安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/Skill-Fusion-1.3.1-Installer.zip)，解压后进入包含 `install.py` 的目录。Windows 可运行 `Install-Windows.cmd --shortcuts`。使用 Python 3.10+ 时，下面第一行只检查，第二行才安装。
 
 ~~~sh
 python -I -B -S install.py --shortcuts --check
@@ -64,6 +74,8 @@ python -I -B -S install.py --shortcuts
 
 Type the [eight built-in commands](../README.en.md#commands) in your agent's chat. Try `/skill-fusion research error bars` in Claude Code, `$skill-fusion test ./chart` in Codex, or `Use skill-fusion merge ./a and ./b for chart review` in plain language. The exact invocation syntax depends on the client. `help merge` explains a single command. `status` reads a saved project. `resume` continues it.
 
-For optional shortcuts, extract the [full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/Skill-Fusion-1.3.0-Installer.zip). In a terminal in that folder, run `python -I -B -S install.py --shortcuts --check` and then remove `--check` to install. Add the same [target option](agents.md#english) to both commands if needed. Windows also supports `Install-Windows.cmd --shortcuts`. Reload your agent's skills. Try `/sf-test ./chart` or `$sf-upgrade ./chart`.
+A local skill name works when it resolves to a single copy. Use a path to distinguish multiple copies. A repeated freeze reuses a matching trial. For a deliberate new test of identical inputs the local helper accepts `freeze --project PATH --retest`. [See the test run](command-checks.md#english).
+
+For optional shortcuts, extract the [full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/Skill-Fusion-1.3.1-Installer.zip). In a terminal in that folder, run `python -I -B -S install.py --shortcuts --check` and then remove `--check` to install. Add the same [target option](agents.md#english) to both commands if needed. Windows also supports `Install-Windows.cmd --shortcuts`. Reload your agent's skills. Try `/sf-test ./chart` or `$sf-upgrade ./chart`.
 
 The six optional folders are `sf-new`, `sf-research`, `sf-merge`, `sf-upgrade`, `sf-test` and `sf-resume`. They need access to the adjacent `skill-fusion/` folder. The skill-only ZIP and the skills CLI install just the main skill. Keep using the main commands if your client isolates each skill or your package manager uses symlinks. To disable the shortcuts, move just those six folders out of the search path. Natural-language requests still work.

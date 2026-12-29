@@ -23,8 +23,8 @@ shift
 goto options
 :parsed
 set "RESULT=2"
-echo Skill Fusion 1.3.0 - Agent Skills
-echo Installs or backs up and upgrades a stock v1.0.0, v1.1.0 or v1.2.0 copy.
+echo Skill Fusion 1.3.1 - Agent Skills
+echo Installs or backs up and upgrades a stock v1.0.0, v1.1.0, v1.2.0 or v1.3.0 copy.
 echo Shared user skills folder by default. See README.md for client-specific folders.
 if not exist "%SCRIPT%" goto incomplete
 if not exist "%~dp0skills\skill-fusion\SKILL.md" goto incomplete

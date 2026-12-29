@@ -8,10 +8,19 @@ import sys
 import tempfile
 
 NAME = "skill-fusion"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 SOURCE = Path(__file__).resolve().parent / "skills" / NAME
 # Hashes of the 7 files in the tested skill, for detecting bad copies and partial downloads.
 FILES = {
+    "agents/openai.yaml": "7a985ff9cc7bda24eb0dbd17b4802d3f52dea572ef0f77bf67740a94fa6a24cd",
+    "references/fit.md": "f35a01747a2c269a3c7f83cb41ca482e5f1409658aef714ccf42a42e479959fb",
+    "references/run.md": "58de0119d70252ed93561ff07b0ead7e31d771009c7694e29da3ec12ec4f41c7",
+    "references/search.md": "0209c80624642b2ef4991defbf811fc87769beff651b57d3b1ff4c40b638fe90",
+    "scripts/fusion.py": "06d183c173b78e500667c23635b559b797e13dda4576bb69c932be3a3a46aab0",
+    "scripts/scout.py": "3f4480500b56bfafc65238088d46102919e377b9806188079885aee94e3d1c97",
+    "SKILL.md": "9c6c808cfbfb6cf6237bd39ee801bdaf2cc9c7a48753aad6908173aa23c8b155"
+}
+V130 = {
     "agents/openai.yaml": "7a985ff9cc7bda24eb0dbd17b4802d3f52dea572ef0f77bf67740a94fa6a24cd",
     "references/fit.md": "f35a01747a2c269a3c7f83cb41ca482e5f1409658aef714ccf42a42e479959fb",
     "references/run.md": "015682d206a47c93bb96a43fbe1f713ebc26d1293e0a1bd6e9004db1289eaef1",
@@ -123,7 +132,7 @@ def locations(agent="auto", skills_dir=None):
 
 
 def known_releases():
-    return {"1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
+    return {"1.3.0": V130, "1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
 
 
 def installed(target, alternate):

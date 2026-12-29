@@ -1,6 +1,6 @@
 # Skill Fusion
 
-[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.0)
+[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.1)
 
 ![Describe a task. Get a skill you can test in a fresh chat.](docs/fusion-en.png)
 
@@ -23,9 +23,9 @@ One installation includes all eight commands. In your agent's chat, try `Use ski
 | `status` | `Use skill-fusion status chart` | Read progress and the next step |
 | `help` | `Use skill-fusion help` | Show the menu and examples |
 
-For `resume` and `status`, a project name or path is optional. If multiple projects match, the agent asks which one to use. You can also describe your task in natural language.
+For `test`, `merge` or `upgrade`, supply file paths or unambiguous local skill names. For `resume` and `status`, a project name or path is optional. If multiple projects match, the agent asks which one to use. You can also describe your task in natural language.
 
-[Install](#quick-start) · [Enable six optional shortcuts such as `sf-merge`](docs/commands.md#english) · [Try the sample](docs/try-it.md)
+[Install](#quick-start) · [Enable six optional shortcuts such as `sf-merge`](docs/commands.md#english) · [See the eight commands in use](docs/command-checks.md#english) · [Try the sample](docs/try-it.md)
 
 ## Will the skill work in a fresh chat?
 
@@ -53,7 +53,7 @@ Use the [skills CLI](https://github.com/vercel-labs/skills) with Node.js 22.20+ 
 npx skills add mengmian404/skill-fusion --skill skill-fusion
 ~~~
 
-Or [download the skill folder as a ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/skill-fusion-1.3.0.zip) and put the extracted `skill-fusion/` directory in the skills directory your client reads. Keep its scripts and references together. The [full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.0/Skill-Fusion-1.3.0-Installer.zip) also includes an offline prompt builder and an installer with backup support.
+Or [download the skill folder as a ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/skill-fusion-1.3.1.zip) and put the extracted `skill-fusion/` directory in the skills directory your client reads. Keep its scripts and references together. The [full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.3.1/Skill-Fusion-1.3.1-Installer.zip) also includes an offline prompt builder and an installer with backup support.
 
 [Client paths and invocation examples](docs/agents.md#english) · [Compatibility checks](docs/compatibility.md#english) · [Source](skills/skill-fusion/SKILL.md)
 
@@ -85,7 +85,7 @@ With local execution enabled, look under `outputs/Skill-Fusion/runs/` in your wo
 
 In v1.0.0, two identical outputs labeled “fail” and “pass” could count as a gain. In v1.1.0, the same pair is flagged for review. The comparison still accepts distinct outputs tested under matching conditions.
 
-[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.0)
+[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-fusion/releases/tag/v1.3.1)
 
 To run the local tests from the repository root, use Python 3.10+.
 

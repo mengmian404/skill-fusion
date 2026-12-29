@@ -81,7 +81,7 @@ aside h2{flex-wrap:wrap;gap:9px}
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none">
 <rect width="36" height="36" rx="10" fill="#214acc"/><g stroke="white" stroke-width="2.5" stroke-linecap="round">
 <path d="M7 9c10 0 8 9 15 9h6M7 27c10 0 8-9 15-9"/><path d="M7 18h21M24 14l4 4-4 4"/></g></svg>
-万技归一 <span class="en">Skill Fusion</span></div><span class="version">v1.3.0</span></nav>
+万技归一 <span class="en">Skill Fusion</span></div><span class="version">v1.3.1</span></nav>
 <header><h1>这次想让 Skill Fusion 做什么？</h1><p>选一个指令，填好任务，再复制到你的 Agent。没有安装技能时，调用方式选“直接粘贴”。</p></header>
 <div class="layout">
 <section class="entry" aria-label="输入任务">
@@ -142,8 +142,8 @@ const modes = {
     prompt:'读取所给技能，确定改进目标。缺原件时请我提供。保留原版，用相同条件和题目比较旧版与另存的新版，报告改善、持平或退步以及依据。'
   },
   test: {
-    label:'要测试哪个技能？', detail:'检查现有技能，列出失败样例，不改原文件。',
-    samples:{边界情况:'./chart，检查只有一次测量时会不会编造误差线。',触发条件:'./release-notes，检查普通代码解释是否误触发。'},
+    label:'要测试哪个技能？', detail:'填已安装的名称或技能路径。只检查，不改原件。',
+    samples:{自检:'skill-fusion',边界情况:'./chart，检查只有一次测量时会不会编造误差线。',触发条件:'./release-notes，检查普通代码解释是否误触发。'},
     prompt:'只测试给定技能。读不到原件就请我提供。检查结构和引用，用常规、边界和不该触发的请求试做。列出输入、预期、实际结果、失败样例和未测项，区分静态检查、实际执行与自动触发。不修改、不重写、不打包。'
   },
   resume: {

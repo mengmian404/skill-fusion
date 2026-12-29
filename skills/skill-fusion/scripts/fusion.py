@@ -12,10 +12,11 @@ import re
 import stat
 import sys
 import tempfile
+import time
 from urllib.parse import quote, urlsplit, urlunsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
 RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}
@@ -446,13 +447,30 @@ def verify(t, metadata):
     need(lock["digest"] == sha(canonical(metadata)), "lock mismatch")
     name = metadata["brief"]["name"]
     actual = read_candidate(inside(t, "snapshot/" + name), name)
-    need(manifest(actual) == metadata["files"], "trial snapshot changed; use a new trial")
+    need(manifest(actual) == metadata["files"], "trial snapshot changed; inspect the discrepancy, then freeze --retest")
 
 
-def freeze(p):
+def commit_trial(stage, target):
+    """Windows indexers may briefly hold a just-written file. Never replace an existing trial."""
+    delays = (0.04, 0.12, 0.25, 0.45)
+    for attempt in range(len(delays) + 1):
+        need(not os.path.lexists(target), "trial already exists, check status before continuing")
+        try:
+            stage.rename(target)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == len(delays):
+                raise
+            time.sleep(delays[attempt])
+
+
+def freeze(p, retest=False):
     content, files, warnings = data(p)
     name = content["brief"]["name"]
     latest = current(p)
+    if latest and not retest and load(inside(latest, "lock.json"))["inputs"] == content:
+        # Status verifies the snapshot and any sealed artifacts before we reuse it.
+        return dict(status(p), skill=str(latest / "snapshot" / name), reused=True)
     num = int(latest.name[1:]) + 1 if latest else 1
     need(num < 10000, "too many trials in this project")
     target = inside(p, f"trials/t{num:04d}")
@@ -465,9 +483,9 @@ def freeze(p):
         write(stage / "lock.json", lock)
         tests = [dict(id=c["id"], mode="", actual="", passed=[], note="", baseline=None) for c in content["cases"]]
         write(stage / "results.json", dict(environment="", comparison="", runs=tests))
-        stage.rename(target)
+        commit_trial(stage, target)
     return dict(project=str(p), action="test", trial=str(target), skill=str(target / "snapshot" / name),
-                results=str(target / "results.json"), **warnings)
+                results=str(target / "results.json"), reused=False, **warnings)
 
 
 def packet(p, case_id):
@@ -524,16 +542,90 @@ def projects(root=None):
     return dict(projects=rows, skipped=skipped)
 
 
-def check_skill(path):
-    """Run our conservative packaging checks without executing any code from the skill."""
-    folder = Path(path).expanduser().absolute()
+def skill_folder(path):
+    """Resolve an explicit path or a unique local skill name. Never scan arbitrary directories."""
+    raw = os.fspath(path)
+    folder = Path(raw).expanduser().absolute()
+    if SLUG.fullmatch(raw):
+        check_name(raw)
+        roots = (Path.cwd(), Path.cwd() / ".agents/skills", Path(__file__).absolute().parents[2])
+        matches = []
+        for base in roots:
+            item = base / raw
+            if (item / "SKILL.md").is_file() and not any(item.samefile(x) for x in matches):
+                matches.append(item)
+        need(len(matches) <= 1, "ambiguous skill name, use an explicit path: " +
+             " | ".join(str(x) for x in matches))
+        if matches:
+            folder = matches[0]
     if folder.name == "SKILL.md" and folder.is_file():
         plain(folder)
         folder = folder.parent
-    need(folder.is_dir(), "expected a skill folder or its SKILL.md")
+    entry = folder / "SKILL.md"
+    need(folder.is_dir() and entry.is_file(), "expected a skill folder or its SKILL.md, or a unique installed name")
+    plain(folder)
+    plain(entry)
+    return folder.resolve()
+
+
+def locate_skills(paths):
+    folders = []
+    for path in paths:
+        folder = skill_folder(path)
+        need(not any((folder / "SKILL.md").samefile(f / "SKILL.md") for f in folders),
+             "same skill supplied more than once, select distinct sources")
+        folders.append(folder)
+    return dict(skills=[str(f) for f in folders])
+
+
+def check_skill(path):
+    """Run our conservative packaging checks without executing any code from the skill."""
+    folder = skill_folder(path)
     check_name(folder.name)
     files = read_candidate(folder, folder.name)
     return dict(skill=folder.name, files=len(files), packaging="pass", behavior="untested")
+
+
+def project_status(project=None):
+    """An explicit path wins. A bare name may denote multiple saved revisions."""
+    if project is not None:
+        raw = os.fspath(project)
+        need(string(raw), "provide a project name or path")
+        path = Path(raw).expanduser()
+        if raw != path.name or raw in {".", ".."}:
+            return status(path.resolve())
+    listing = projects()
+    rows = listing["projects"]
+    if project is not None:
+        rows = [r for r in rows if raw in {r["name"], Path(r["project"]).name}]
+        if (path / "brief.json").is_file() and not any(path.samefile(r["project"]) for r in rows):
+            plain(path)
+            b = brief(path)
+            rows.append(dict(project=str(path.resolve()), name=b["name"], started=b["started"]))
+    if len(rows) == 1 and (project is not None or not listing["skipped"]):
+        return status(Path(rows[0]["project"]))
+    return dict(action="choose" if rows else "locate", projects=rows, skipped=listing["skipped"])
+
+
+def trial_progress(t, cases):
+    """Count complete records separately from actual runs. Never infer that checks passed."""
+    results = load(inside(t, "results.json"))
+    recorded, performed, pending = [], [], []
+    runs = indexed(results["runs"], "run")
+    need(set(runs) == {c["id"] for c in cases}, "each frozen case needs exactly one record")
+    for case in cases:
+        key = case["id"]
+        run = runs[key]
+        try:
+            fields(run, "note")
+            mode, _ = measure(t, run, case, {})
+        except (KeyError, TypeError, ValueError, OSError):
+            pending.append(key)
+            continue
+        recorded.append(key)
+        if mode in {"session", "isolated"} and run["actual"].startswith("@"):
+            performed.append(key)
+    return dict(total=len(cases), recorded=len(recorded), executed=len(performed), pending=pending)
 
 
 def status(p):
@@ -558,14 +650,27 @@ def status(p):
     if t is None or load(inside(t, "lock.json"))["inputs"] != inputs:
         return dict(out, action="freeze")
     verify(t, inputs)
-    out.update(trial=str(t), results=str(t / "results.json"), action="test")
+    out.update(trial=str(t), results=str(t / "results.json"), action="test",
+               progress=trial_progress(t, inputs["cases"]))
     sealed = inside(t, "receipt.json")
     if sealed.exists():
         receipt = load(sealed)
         for k, digest in receipt["digests"].items():
             f = inside(t, k)
-            need(f.is_file() and file_hash(f) == digest, f"changed after finish: {k}; freeze and retest")
+            need(f.is_file() and file_hash(f) == digest, f"changed after finish: {k}; inspect the discrepancy, then freeze --retest")
         out.update(receipt["result"])
+        # Earlier versions only blocked contradictory scores for two isolated runs.
+        # Surface old contradictions on read without modifying historical evidence.
+        if out.get("state") in {"tested", "draft"}:
+            issues = []
+            for row in load(inside(t, "results.json"))["runs"]:
+                baseline = row.get("baseline")
+                if baseline and score_conflict(row, baseline, receipt["digests"]):
+                    issues.append(row["id"] + " / " + SCORE_CONFLICT)
+            if issues:
+                out.update(state="revise", action="repair", failures=issues)
+                out.pop("zip", None)
+                out.pop("sha256", None)
         # Receipts remain usable if the entire project is moved.
         out["report"] = str(t / "REPORT.md")
         if "zip" in out:
@@ -593,14 +698,26 @@ def measure(t, run, c, artifacts):
     return mode, passed
 
 
+SCORE_CONFLICT = "两边产物内容相同但判分冲突，须复查依据"
+
+
+def score_conflict(r, baseline, artifacts):
+    if "skip" in (r["mode"], baseline["mode"]) or r["passed"] == baseline["passed"]:
+        return False
+    a, b = r["actual"], baseline["actual"]
+    if not (a.startswith("@") and b.startswith("@")):
+        return False
+    return a[1:] in artifacts and artifacts[a[1:]] == artifacts.get(b[1:])
+
+
 def pair_issue(r, baseline, artifacts):
+    if score_conflict(r, baseline, artifacts):
+        return SCORE_CONFLICT
     if r["mode"] != "isolated" or baseline["mode"] != "isolated":
         return "两边未都独立执行"
     if not (r["actual"].startswith("@") and baseline["actual"].startswith("@")):
         return "未留两份可回读产物"
     if artifacts[r["actual"][1:]] == artifacts[baseline["actual"][1:]]:
-        if r["passed"] != baseline["passed"]:
-            return "两边产物内容相同但判分冲突，须复查依据"
         return "产物相同，不据此断言独立增益"
     if r.get("same_conditions") is not True:
         return "未明确核对两边题面、环境、工具、预算和判据"
@@ -651,8 +768,7 @@ def evaluate(t, inputs, res):
             issue = pair_issue(r, baseline, artifacts)
             if issue:
                 excluded.append(key + " / " + issue)
-                if (mode == baseline["mode"] == "isolated" and saved and baseline["actual"].startswith("@")
-                        and artifacts[r["actual"][1:]] == artifacts[baseline["actual"][1:]] and values != scores):
+                if issue == SCORE_CONFLICT:
                     failures.append(key + " / " + issue)
             else:
                 paired.append(dict(id=key, gain=sum(a and not b for a, b in zip(values, scores)),
@@ -811,9 +927,14 @@ def cli(argv=None):
     listing = cmds.add_parser("projects", help="list local projects without selecting or modifying one")
     listing.add_argument("--root", help="scan one custom parent instead of the default runs folders")
     check = cmds.add_parser("check", help="read-only packaging check, does not run the skill")
-    check.add_argument("--skill", required=True, help="skill directory or SKILL.md path")
-    for cmd in ("status", "freeze", "finish"):
-        cmds.add_parser(cmd).add_argument("--project", required=True)
+    check.add_argument("--skill", required=True, help="unique local name, skill directory or SKILL.md path")
+    locate = cmds.add_parser("locate", help="resolve distinct skill paths or unique installed names")
+    locate.add_argument("--skill", required=True, nargs="+", help="one or more local skill names or paths")
+    cmds.add_parser("status", help="read a saved project or list choices").add_argument("--project")
+    snapshot = cmds.add_parser("freeze", help="reuse unchanged trials by default")
+    snapshot.add_argument("--project", required=True)
+    snapshot.add_argument("--retest", action="store_true", help="start a separate trial even on unchanged inputs")
+    cmds.add_parser("finish").add_argument("--project", required=True)
     export = cmds.add_parser("packet", help="create a local ZIP of a frozen task without checks or answers")
     export.add_argument("--project", required=True)
     export.add_argument("--case", required=True)
@@ -824,10 +945,16 @@ def cli(argv=None):
         return projects(opts.root)
     if opts.command == "check":
         return check_skill(opts.skill)
+    if opts.command == "locate":
+        return locate_skills(opts.skill)
+    if opts.command == "status":
+        return project_status(opts.project)
     project = Path(opts.project).resolve()
+    if opts.command == "freeze":
+        return freeze(project, retest=opts.retest)
     if opts.command == "packet":
         return packet(project, opts.case)
-    return {"status": status, "freeze": freeze, "finish": finish}[opts.command](project)
+    return finish(project)
 
 
 if __name__ == "__main__":
