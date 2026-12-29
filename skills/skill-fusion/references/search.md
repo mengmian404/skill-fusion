@@ -32,6 +32,12 @@
 
 查到并确认仓库属于本次公开范围后，用下列方式抽样。下面以“如何编写技能”为例。把 JSON 留在项目 work/ 中，仅看摘要时不要把整份正文塞进上下文。Windows 用 UTF-8 保存。
 
+~~~sh
+# macOS / Linux，先将 skillDir 设为实际安装路径
+python3 -B "$skillDir/scripts/scout.py" --batch anthropics/skills obra/superpowers mattpocock/skills vercel-labs/skills --match 'skill-creator|writing-skills|writing-for-agents|find-skills' --limit 4 > samples.json
+python3 -B "$skillDir/scripts/scout.py" --index samples.json > bodies.json
+~~~
+
 ~~~powershell
 $scout = Join-Path $skillDir 'scripts/scout.py'
 & $python -B $scout --batch anthropics/skills obra/superpowers mattpocock/skills vercel-labs/skills --match 'skill-creator|writing-skills|writing-for-agents|find-skills' --limit 4 > samples.json

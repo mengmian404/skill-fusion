@@ -1,8 +1,15 @@
 # 本地操作
 
-以下由当前会话执行，用户只给方向。CLI 不调用模型。检索、作者核对、取舍、撰写与试用由当前会话负责。下文 CLI 代表用 Python 3.10+ 运行本技能目录下的 scripts/fusion.py。Windows 避免空的商店别名，可先试 `$HOME/.codex/venvs/scientific-figures/Scripts/python.exe`、可用的 Codex Python、py 或 python。用 `-B` 禁止写缓存，路径含空格要引用。JSON 用 UTF-8，命令和记录不要带秘密。
+以下由当前会话执行，用户只给方向。CLI 不调用模型。检索、作者核对、取舍、撰写与试用由当前会话负责。下文 CLI 代表用 Python 3.10+ 运行本技能目录下的 scripts/fusion.py。先确认可用的 Python 解释器，例如 `python3`、`python` 或 Windows 的 `py -3`。用 `-B` 禁止写缓存，路径含空格要引用。JSON 用 UTF-8，命令和记录不要带秘密。
 
 ## 工作区
+
+在用户项目目录运行。`skillDir` 指向包含 SKILL.md 的技能目录，不能把输出写到只读的安装目录。以下两种写法任选一种。
+
+~~~sh
+# macOS / Linux，先将 skillDir 设为实际安装路径
+python3 -B "$skillDir/scripts/fusion.py" start --name write-release-notes --topic "为用户编写版本更新说明" --keywords "release notes"
+~~~
 
 ~~~powershell
 $cli = Join-Path $skillDir 'scripts/fusion.py'

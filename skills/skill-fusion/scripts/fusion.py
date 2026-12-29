@@ -15,7 +15,7 @@ import tempfile
 from urllib.parse import quote, urlsplit, urlunsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
 RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}

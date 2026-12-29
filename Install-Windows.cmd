@@ -11,9 +11,9 @@ if /i "%~2"=="--check" set "OPTION=--check"
 if /i "%~1"=="--no-pause" set "SILENT=1"
 if /i "%~2"=="--no-pause" set "SILENT=1"
 set "RESULT=2"
-echo Skill Fusion 1.1.0 for Codex
-echo Installs or backs up and upgrades an unmodified 1.0.0 copy.
-echo Local install for this user. No administrator rights or downloads required.
+echo Skill Fusion 1.2.0 - Agent Skills
+echo Installs or backs up and upgrades a stock v1.0.0 or v1.1.0 copy.
+echo Shared user skills folder by default. See README.md for client-specific folders.
 if not exist "%SCRIPT%" goto incomplete
 if not exist "%~dp0skills\skill-fusion\SKILL.md" goto incomplete
 set "PYEXE=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
@@ -30,7 +30,7 @@ if not errorlevel 1 goto run
 for %%G in (python3.exe) do set "PYEXE=%%~$PATH:G"
 call :try_python
 if not errorlevel 1 goto run
-echo Could not find Python 3.10 or newer. Use the Codex install prompt in README.md.
+echo Could not find Python 3.10 or newer. Use the skills CLI in README.md.
 goto done
 :incomplete
 echo Please extract the entire ZIP first. Keep the skills folder beside this file.
@@ -51,6 +51,6 @@ if /i "%PYEXE%"=="%LOCALAPPDATA%\Microsoft\WindowsApps\python3.exe" exit /b 1
 "%PYEXE%" -X utf8 -I -B -S -c "import sys;sys.exit(0 if sys.version_info >= (3,10) else 1)" >nul 2>&1
 exit /b %ERRORLEVEL%
 :done
-if not "%RESULT%"=="0" echo Installation stopped. See README.md or use the Codex install prompt.
+if not "%RESULT%"=="0" echo Installation stopped. See README.md or use the skills CLI.
 if not defined SILENT pause
 exit /b %RESULT%

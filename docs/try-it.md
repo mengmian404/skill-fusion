@@ -4,11 +4,11 @@
 
 下面是万技归一生成的 `audit-rate-copy`。它会检查简报里的百分比、百分点、同比和环比，并给编辑一句可以直接替换的文案。**试这个样例只需要一份文件，无需安装万技归一。**
 
-> **English** · Save the first block as `SKILL.md` in an empty folder. Start a fresh Codex chat there and send the second block. Both blocks preserve the original Chinese example. Expand the answer only after the trial.
+> **English** · Save the first block as `SKILL.md` in an empty folder. Start a fresh agent session there and send the second block. For chat-only tools, paste both blocks into a fresh chat. The original example is in Chinese. Expand the answer only after the trial.
 
 ## 1. 保存生成的文件
 
-新建一个空目录，把下面代码块的全部内容保存成 `SKILL.md`。保留开头的 `---` 和技能描述。用这个目录开一个新的 Codex 对话。
+新建一个空目录，把下面代码块的全部内容保存成 `SKILL.md`。保留开头的 `---` 和技能描述。用能读文件的 Agent 在这个目录开新对话。只有聊天框时，把下面的技能正文和第二步的题目一起发给它，要求按所给规则核稿。
 
 ~~~markdown
 ---

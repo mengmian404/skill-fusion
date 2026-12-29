@@ -1,14 +1,16 @@
-# Skill Fusion for Codex
+# Skill Fusion
 
-[中文](README.md) · [Try the sample](docs/try-it.md) · [Quick start](#quick-start) · [Windows download](https://github.com/mengmian404/skill-fusion/releases/download/v1.1.0/Skill-Fusion-1.1.0-Installer.zip) · [Source](skills/skill-fusion/SKILL.md)
+[中文](README.md) · [Try the sample](docs/try-it.md) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-fusion/releases/tag/v1.2.0)
 
-![Give Codex a task. Get a skill you can test in a fresh chat.](docs/fusion-en.png)
+![Describe a task. Get a skill you can test in a fresh chat.](docs/fusion-en.png)
 
-**A Codex skill that builds other skills.** Describe a task you do repeatedly. Skill Fusion compares existing skills, examples and failure cases, then turns the steps worth keeping into a standalone `SKILL.md`. You get the sources, the reasons behind each choice and the results of trial runs.
+**An Agent Skill that builds other skills.** Describe a recurring task. Skill Fusion compares existing skills, examples and failure cases. It turns useful steps into a standalone `SKILL.md` and records why it kept them, along with sources and test results.
+
+Use the [Agent Skills format](https://agentskills.io/specification) with a compatible client such as Claude Code, Cursor, Gemini CLI, GitHub Copilot, OpenCode, OpenClaw or Codex. If your agent only accepts text, [paste this self-contained prompt](docs/portable.md#english).
 
 ## Will the skill work in a fresh chat?
 
-For one trial, Skill Fusion built a Chinese copy editor for reports. It drew on two data analysis skills and statistical guidance from China's National Bureau of Statistics and Eurostat. It kept checks for denominators and time periods. It dropped the charting step because the editor only needed a corrected sentence.
+In one v1.1.0 trial, Skill Fusion built a Chinese copy editor for reports. It drew on two data analysis skills and statistical guidance from China's National Bureau of Statistics and Eurostat. It kept checks for denominators and time periods. It dropped the charting step because the editor only needed a corrected sentence.
 
 A fresh chat received the generated file and a mock report. The draft claimed the overall pass rate **fell by 2.5 percentage points**.
 
@@ -26,35 +28,31 @@ The chat was explicitly told to use the skill. It had no scoring rubric. This si
 
 ## Quick start
 
-Choose one installation method. You need your own Codex environment and network access to research public sources. The validation and packaging scripts use Python 3.10+ and its standard library.
-
-**Install in a project.** From your project directory, use the [skills CLI](https://github.com/vercel-labs/skills) with Node.js 22.20+ to install from the default branch.
+Use the [skills CLI](https://github.com/vercel-labs/skills) with Node.js 22.20+ in your project directory. Choose the clients and scope when prompted.
 
 ~~~sh
-npx skills add mengmian404/skill-fusion --skill skill-fusion -a codex
+npx skills add mengmian404/skill-fusion --skill skill-fusion
 ~~~
 
-**Windows installer.** [Download the v1.1.0 ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.1.0/Skill-Fusion-1.1.0-Installer.zip), verify the [checksum](https://github.com/mengmian404/skill-fusion/releases/download/v1.1.0/Skill-Fusion-1.1.0-Installer.zip.sha256), extract the archive and run `Install-Windows.cmd`. Look for `READY`. The installer backs up an unmodified v1.0.0 installation before upgrading and stops on conflicts. It was tested on Windows x64. macOS and Linux were not tested on physical devices.
+Or [download the skill folder as a ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.2.0/skill-fusion-1.2.0.zip) and put the extracted `skill-fusion/` directory in the skills directory your client reads. Keep its scripts and references together. The [full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.2.0/Skill-Fusion-1.2.0-Installer.zip) also includes an offline prompt builder and an installer with backup support.
 
-**Install globally with Codex.** For a first install pinned to v1.1.0, send Codex this request.
-
-~~~text
-Use $skill-installer to install https://github.com/mengmian404/skill-fusion/tree/v1.1.0/skills/skill-fusion globally. Keep any existing custom version.
-~~~
+[Client paths and invocation examples](docs/agents.md#english) · [Compatibility checks](docs/compatibility.md#english) · [Source](skills/skill-fusion/SKILL.md)
 
 ## Build your first skill
 
-Start a fresh Codex chat in your project. Restart Codex if the skill is missing. Try a task with a specific failure you care about.
+Start a fresh session and describe a task with a specific failure you care about.
 
 ~~~text
-$skill-fusion Build a skill for writing release notes. Test it on a mock commit history where a feature was added and then reverted before release. Leave the reverted feature out of the notes.
+Use skill-fusion to build a skill for writing release notes. Test it on a mock commit history where a feature was added and then reverted before release. Leave the reverted feature out of the notes.
 ~~~
 
-You can also ask for research only, or give it the path to an existing skill and ask for a side-by-side comparison. Keep the original for the comparison.
+For a narrower request, ask for research only. For upgrades, point to the original skill and ask to keep it for comparison.
+
+Research requires access to sources. The local workflow needs file access, a shell and Python 3.10+ with the standard library. Chat-only mode provides text and manual checks without automatic discovery, persistent project files or script execution.
 
 ## What you get
 
-Look under `outputs/Skill-Fusion/runs/` in your workspace. Skill Fusion reports the exact folder and leaves installation of your new skill up to you.
+With local execution enabled, look under `outputs/Skill-Fusion/runs/` in your workspace. Skill Fusion reports the exact folder and leaves installation of your new skill up to you.
 
 | Output | What to look for |
 | --- | --- |
@@ -68,7 +66,7 @@ Look under `outputs/Skill-Fusion/runs/` in your workspace. Skill Fusion reports 
 
 In v1.0.0, two identical outputs labeled “fail” and “pass” could count as a gain. In v1.1.0, the same pair is flagged for review. The comparison still accepts distinct outputs tested under matching conditions.
 
-[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-fusion/releases/tag/v1.1.0)
+[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-fusion/releases/tag/v1.2.0)
 
 To run the local tests from the repository root, use Python 3.10+.
 

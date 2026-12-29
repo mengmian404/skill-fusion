@@ -1,18 +1,20 @@
 # 万技归一 · Skill Fusion
 
-[English](README.en.md) · [试一道题](docs/try-it.md) · [快速上手](#快速上手) · [Windows 下载](https://github.com/mengmian404/skill-fusion/releases/download/v1.1.0/Skill-Fusion-1.1.0-Installer.zip) · [查看源码](skills/skill-fusion/SKILL.md)
+[English](README.en.md) · [试一道题](docs/try-it.md) · [快速上手](#快速上手) · [免安装指令](docs/portable.md) · [下载 v1.2.0](https://github.com/mengmian404/skill-fusion/releases/tag/v1.2.0)
 
-![给 Codex 一个需求，做出一个新 Skill。比较同类技能、真实案例和失败教训，生成独立的 SKILL.md，再拿新题试一遍。](docs/fusion-cn.png)
+![说一件常做的事，做出一个新 Skill。比较同类技能、真实案例和失败教训，生成独立的 SKILL.md，再拿新题试一遍。](docs/fusion-cn.png)
 
-**一个专门做新 Skill 的 Codex Skill。** 告诉它你反复要做的事，万技归一会查别人怎么做，挑出适合你的规则，写成独立的 `SKILL.md`。你还能看到每条规则取舍的理由，以及它在哪些题上试过。
+**一个会造 Skill 的 Skill。** 告诉它你经常要做的事，它会调研已有技能和实际案例，解释哪些规则值得保留，再做成一份能单独使用的 `SKILL.md`，附上来源、测试题和试用记录。
+
+支持 [Agent Skills](https://agentskills.io/specification) 格式的客户端可以直接加载。用 Claude Code、Cursor、Gemini CLI、GitHub Copilot、OpenCode、OpenClaw 或 Codex，可以按[客户端说明](docs/agents.md)选安装方式。**只有聊天框？** [复制这段指令](docs/portable.md)，换掉最后一行就能试。
 
 ## 换个对话，生成的技能还会做吗？
 
-这次让它做了个**简报核稿员**。它参考了两个数据分析技能，以及国家统计局和 Eurostat 的统计资料。核稿时要检查分母和时间范围，但编辑只需要一句能直接替换的文案，所以它去掉了每次都要画图的要求。
+在 v1.1.0 的一次试用里，万技归一做了个**简报核稿员**。它参考了两个数据分析技能，以及国家统计局和 Eurostat 的统计资料。核稿时要检查分母和时间范围，但编辑只需要一句能直接替换的文案，所以它去掉了每次都要画图的要求。
 
 接着开一个新对话，只给生成的文件和一道模拟题。原稿写着「总体通过率下降了 2.5 个百分点」。
 
-| 两组覆盖全体，人员不重叠 | 上季度通过人数 | 本季度通过人数 |
+| 分组（不重叠） | 上季度通过人数 | 本季度通过人数 |
 | --- | ---: | ---: |
 | A 组 | 9 / 10 | 8 / 10 |
 | B 组 | 20 / 100 | 25 / 100 |
@@ -28,64 +30,49 @@
 
 ## 快速上手
 
-需要自己的 Codex 环境。**下面三种安装方式任选一种。** 只想看成品，可以直接打开[核稿示例](docs/try-it.md)。
+**按你的使用环境选一种。**
 
-### 在当前项目安装
+| 使用环境 | 从哪里开始 |
+| --- | --- |
+| 客户端支持 Agent Skills | 运行下方命令，按提示选客户端和安装范围 |
+| 可以导入技能包或复制文件夹 | [下载纯技能 ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.2.0/skill-fusion-1.2.0.zip)，里面只有 `skill-fusion/` 目录 |
+| 本地使用，想要离线安装和指令页 | [下载完整安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.2.0/Skill-Fusion-1.2.0-Installer.zip)，解压后打开 `Start.html` |
+| 无法安装或只能聊天 | [复制免安装指令](docs/portable.md)，直接拿到技能正文和试题 |
 
-在项目目录运行下面的命令。[skills 命令行工具](https://github.com/vercel-labs/skills) 需要 Node.js 22.20+，默认从仓库主分支安装。
+### 用命令安装
+
+在项目目录运行。需要 Node.js 22.20+。安装前可查看[技能源码](skills/skill-fusion/SKILL.md)和 [skills 命令行工具](https://github.com/vercel-labs/skills)的说明。
 
 ~~~sh
-npx skills add mengmian404/skill-fusion --skill skill-fusion -a codex
+npx skills add mengmian404/skill-fusion --skill skill-fusion
 ~~~
 
-### Windows 一键安装
+### 做第一个技能
 
-[下载安装包](https://github.com/mengmian404/skill-fusion/releases/download/v1.1.0/Skill-Fusion-1.1.0-Installer.zip) · [v1.1.0 发布页和校验文件](https://github.com/mengmian404/skill-fusion/releases/tag/v1.1.0)
-
-完整解压后双击 `Install-Windows.cmd`。看到 `READY` 就装好了。安装器只写入 7 个技能文件，无需管理员权限。它优先使用 Codex 附带的 Python，也能使用电脑上已有的 Python 3.10+。解压后可离线安装。
-
-已有 v1.0.0 时，安装器会先备份未改动的原版，再升级。遇到自定义内容、缺文件或多份安装时会停下，保留现状。
-
-### 让 Codex 全局安装
-
-首次安装时，在可以联网的本地 Codex 对话里复制下面这句话。链接固定到 v1.1.0。
+打开新对话，试试这句话。
 
 ~~~text
-请用 $skill-installer 安装 https://github.com/mengmian404/skill-fusion/tree/v1.1.0/skills/skill-fusion 到我的全局技能目录。保留已有的同名自定义版本。
+用 skill-fusion 做一个写版本更新说明的技能。用虚构的提交记录试一遍，确保发版前撤回的功能不会写进更新说明。
 ~~~
 
-## 做第一个技能
+想先看资料就加“只调研，暂不生成技能”。想升级旧技能就附上名称或路径，说明“保留原版做对照”。支持文件访问时，也能直接让 Agent 阅读仓库中的 [SKILL.md](skills/skill-fusion/SKILL.md) 和它引用的文件。
 
-装好后，在项目里新开一个 Codex 对话。如果没看到技能，重启 Codex 后再试。可以先用这个请求，看看它会选哪些核稿规则。
+**不同环境能做的事有区别。** 检索公开资料需要网络，自动校验、保存进度和打包需要读写工作区、执行命令和 Python 3.10+。纯对话版只提供方法、技能文本和可做的人工检查，不能替你安装或运行脚本。
 
-~~~text
-$skill-fusion 给中文编辑做一个核稿技能。检查简报里的比例变化和统计口径，给出能直接替换原句的写法。用虚构数据试一遍。
-~~~
-
-也可以只给一个领域，或者指定最容易出错的情形。下面两条任选一条，单独发给 Codex。
-
-~~~text
-$skill-fusion 科研论文绘图
-~~~
-
-~~~text
-$skill-fusion 做一个写版本更新说明的技能。用模拟的提交记录试试，确保发版前撤回的功能不会写进更新说明。
-~~~
-
-想先看资料就加“只调研，暂不生成技能”。想升级旧技能就附上名称或路径，说明“保留原版做对照”。任务中断后，在原工作区说“用 $skill-fusion 继续上次项目”。
+[各客户端的目录和调用示例](docs/agents.md) · [跨客户端验证记录](docs/compatibility.md) · [安装包与校验文件](https://github.com/mengmian404/skill-fusion/releases/tag/v1.2.0)
 
 <details>
-<summary>用 Windows 安装包里的离线页面生成指令</summary>
+<summary>用离线指令页选择任务和调用方式</summary>
 
-打开安装包里的 `Start.html`，选择任务，填入领域，复制指令，再粘贴到 Codex。页面只生成文字，不会把输入发送到外部。
+打开完整安装包中的 `Start.html`，选新建、升级或只做调研。右侧可选通用指令、斜杠命令、美元符号命令、指定文件或直接粘贴。页面只在本地生成文字。
 
-![万技归一的本地指令生成页，左边选择任务，右边预览并复制](docs/start.png)
+![离线指令页，可按客户端选择调用方式](docs/start.png)
 
 </details>
 
 ## 你会拿到哪些文件
 
-默认在当前工作区的 `outputs/Skill-Fusion/runs/` 中交付，Codex 会给出具体路径。生成的子技能可以单独运行，默认不会写进你的全局目录。
+具备本地执行条件时，默认在当前工作区的 `outputs/Skill-Fusion/runs/` 中交付，Agent 会给出具体路径。生成的子技能可以单独运行，默认不会写进你的全局目录。
 
 | 文件 | 用途 |
 | --- | --- |
@@ -102,6 +89,8 @@ $skill-fusion 做一个写版本更新说明的技能。用模拟的提交记录
 
 ## 万技归一如何改进自己
 
+v1.2.0 把技能入口、安装和输出改成跨客户端使用，保留了之前的验证流程。
+
 v1.0.0 有一个能复现的误判。把同一份输出复制两次，分别标记为失败和通过，验收脚本就会记一次提升。v1.1.0 遇到这种冲突会要求复查。
 
 [调研和取舍](docs/methods.md) · [两个版本的对照结果](docs/validation.md) · [复现脚本](tests/probe_versions.py)
@@ -110,19 +99,9 @@ v1.0.0 有一个能复现的误判。把同一份输出复制两次，分别标�
 - **先拿一道难题试做。** 原题和附件可以单独导出，和评分依据分开。没有同条件的独立结果就不统计提升。
 - **分清执行和自动选择。** 明确点名能做，说明技能可以执行。客户端会不会主动选中，需要另看实际选择记录。
 
-## 运行条件和常见问题
-
-- 需要自己的 Codex 环境和可用模型。检索公开资料需要网络。安装包不附带账号、额度、平台权限或后台任务。关闭会话后不会自行运行。
-- 配套脚本使用 Python 3.10+ 和标准库。没有 Python 时仍可通过 Codex 安装说明文件，自动校验、快照和打包功能需要可用的解释器。
-- **macOS / Linux** 可让 Codex 全局安装，或在解压目录运行 `python3 -I -B -S install.py`。本版本的双击入口在 Windows x64 测试。其他系统未完成真机验收。
-- 使用安装包时，默认安装位置为 Windows 的 `~/.codex/skills/skill-fusion` 或 macOS / Linux 的 `~/.agents/skills/skill-fusion`。已设置的绝对路径 `CODEX_HOME` 优先。不同 Codex 客户端的技能发现规则见 [Codex 官方技能指南](https://learn.chatgpt.com/docs/build-skills)。
-- 安装器遇到同名同版会直接复用，遇到同名自定义版本会停止。可在解压目录运行 `python -I -B -S install.py --check` 只校验、不写入。若出现冲突，先比较并备份自己的版本。旧项目和实验记录留在原工作区。升级备份在 `skills` 的上一级目录，文件夹名以 `skill-fusion-backup-1.0.0-` 开头，具体路径见安装器的 `Backup` 行。
-- 公开检索只使用适合公开的关键词。不要在查询里放账号、密钥或客户原始材料。运行第三方代码和对外分享前，请核对来源、权限和许可。
-- [检查安装包的 SHA-256](https://github.com/mengmian404/skill-fusion/releases/download/v1.1.0/Skill-Fusion-1.1.0-Installer.zip.sha256) 时，在 PowerShell 运行 `Get-FileHash .\Skill-Fusion-1.1.0-Installer.zip -Algorithm SHA256`。GitHub 自动生成的源码归档使用不同的校验值。
-
 ## 查看实现与测试
 
-[调研方法](skills/skill-fusion/references/search.md)　·　[如何融合与验证](skills/skill-fusion/references/fit.md)　·　[项目与试用记录](skills/skill-fusion/references/run.md)　·　[安装验收记录](https://github.com/mengmian404/skill-fusion/releases/download/v1.1.0/installation-checks.json)
+[调研方法](skills/skill-fusion/references/search.md)　·　[如何融合与验证](skills/skill-fusion/references/fit.md)　·　[项目与试用记录](skills/skill-fusion/references/run.md)　·　[安装验收记录](https://github.com/mengmian404/skill-fusion/releases/download/v1.2.0/installation-checks.json)
 
 在仓库根目录可分别运行以下命令。测试使用临时目录和合成材料，无需调用付费模型。
 
@@ -130,7 +109,6 @@ v1.0.0 有一个能复现的误判。把同一份输出复制两次，分别标�
 python -I -B -S tests/test_fusion.py
 python -I -B -S tests/test_install.py
 ~~~
-
 
 ## 有一道容易出错的题？
 

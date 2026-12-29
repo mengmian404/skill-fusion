@@ -166,8 +166,69 @@ class Installer(unittest.TestCase):
     def test_default_location(self):
         self.env.pop("CODEX_HOME")
         self.assertIn("READY", self.launch())
-        app = ".codex" if os.name == "nt" else ".agents"
+        app = ".agents"
         self.assertEqual(files(self.src), files(self.home / app / "skills" / NAME))
+
+    def test_user_targets_and_repeated_check(self):
+        for name, relative in {
+            "shared": ".agents/skills", "claude-code": ".claude/skills",
+            "cursor": ".cursor/skills", "gemini-cli": ".gemini/skills",
+            "github-copilot": ".copilot/skills", "opencode": ".config/opencode/skills",
+            "openclaw": ".openclaw/skills",
+        }.items():
+            with self.subTest(name=name):
+                dest = self.home / relative / NAME
+                opts = ("--agent", name)
+                self.assertIn("would install", self.launch(*opts, "--check"))
+                self.assertFalse(dest.exists())
+                self.assertIn("READY", self.launch(*opts))
+                self.assertEqual(files(dest), files(self.src))
+                self.assertIn("already installed", self.launch(*opts, "--check"))
+        self.assertFalse(self.dst.exists())
+
+    def test_client_target_independent_of_other_homes(self):
+        self.env["CODEX_HOME"] = "relative"
+        self.launch("--agent", "claude-code")
+        self.assertEqual(files(self.home / ".claude/skills" / NAME), files(self.src))
+        self.assertFalse(self.dst.exists())
+
+    def test_custom_skills_root(self):
+        parent = self.base / "示例 project" / ".my-agent" / "skills"
+        opts = ("--skills-dir", str(parent))
+        self.assertIn("would install", self.launch(*opts, "--check"))
+        self.assertFalse(parent.exists())
+        self.launch(*opts)
+        self.assertEqual(files(parent / NAME), files(self.src))
+        self.assertEqual(files(self.home), {})
+        (parent / NAME / "SKILL.md").write_bytes(b"changed locally")
+        before = files(parent)
+        self.launch(*opts, ok=False)
+        self.assertEqual(files(parent), before)
+
+    def test_reject_invalid_destinations(self):
+        self.launch("--skills-dir", "relative", ok=False)
+        self.launch("--skills-dir", str(self.dst), ok=False)
+        self.launch("--skills-dir", str(self.home), "--agent", "shared", ok=False)
+        self.launch("--agent", "unknown", ok=False)
+        self.assertEqual(files(self.home), {})
+
+    def test_upgrade_previous_manifest_and_backup(self):
+        app, target = self.make_legacy()
+        before = files(target)
+        app.PREVIOUS = before
+        app.LEGACY = {}
+        self.assertIn("would upgrade 1.1.0", self.upgrade(app, True))
+        self.assertIn("Upgraded 1.1.0", self.upgrade(app))
+        backup, = target.parent.parent.glob("skill-fusion-backup-1.1.0-*")
+        self.assertEqual(files(backup / NAME), before)
+        self.assertEqual(files(target), files(self.src))
+
+    def test_auto_preserves_old_location(self):
+        app, target = self.make_legacy()
+        self.env.pop("CODEX_HOME")
+        self.assertIn("Upgraded", self.upgrade(app))
+        self.assertEqual(files(target), files(self.src))
+        self.assertFalse((self.home / ".agents").exists())
 
     def test_custom_codex_home(self):
         self.env["CODEX_HOME"] = str(self.home / "不同位置")
