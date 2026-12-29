@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>万技归一 · 生成 Codex 指令</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f6f7f9;--ink:#172231;--grey:#526174;--light:#d9dfe8;--blue:#214acc;--mono:"SFMono-Regular",Consolas,monospace}
+body{margin:0;color:var(--ink);background:var(--bg);font-family:"Segoe UI","PingFang SC","Microsoft Yahei",sans-serif;line-height:1.6}
+button,textarea{font:inherit}
+button{cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible+span{outline:3px solid #89aafa;outline-offset:3px}
+main{width:min(1030px,91%);margin:auto;padding-bottom:32px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:26px 0 22px;border-bottom:1px solid var(--light)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:19px}
+.en{font-size:15px;font-weight:500;color:var(--grey);margin-left:3px}
+.version,code{font-family:var(--mono);font-size:14px}
+.version{color:var(--grey)}
+h1,h2,p{margin:0}
+header{margin:clamp(32px,6vh,68px) 0 30px}
+h1{font-size:clamp(30px,4vw,46px);letter-spacing:-1.3px;line-height:1.32;margin-bottom:10px}
+header p{font-size:16px;color:var(--grey)}
+code{color:var(--blue);font-weight:600}
+.layout{display:grid;grid-template-columns:1.14fr 1fr;overflow:hidden;border-radius:20px;box-shadow:0 6px 30px #0d20370a,0 0 0 1px #dce2ea}
+.entry,aside{padding:clamp(24px,3.1vw,38px)}
+.entry{background:white}
+h2,legend{font-size:17px;font-weight:650;margin-bottom:13px;padding:0}
+fieldset{min-width:0;margin:0 0 24px;border:0;padding:0}
+.types{display:flex;gap:4px;background:#f0f2f6;padding:4px;border-radius:10px}
+.types label{flex:1;position:relative;cursor:pointer}
+.types input{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;margin:0}
+.types span{display:block;font-size:14px;line-height:36px;text-align:center;color:var(--grey);white-space:nowrap;border-radius:7px}
+.types input:checked+span{background:white;color:var(--blue);font-weight:650;box-shadow:0 1px 4px #0615291c}
+textarea{resize:vertical;color:var(--ink);display:block;width:100%;min-height:108px;line-height:1.65;font-size:15px;border:1px solid #cbd3df;border-radius:11px;padding:12px 15px}
+textarea::placeholder{color:#68788e}
+textarea:focus{border-color:var(--blue)}
+.suggest{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:13px;color:var(--grey);font-size:13px}
+.suggest button{border:1px solid var(--light);background:white;color:#3b526c;padding:4px 10px;border-radius:16px}
+.suggest button:hover{border-color:var(--blue);color:var(--blue)}
+aside{background:#14243e;color:white;display:flex;flex-direction:column;min-width:0}
+aside h2{display:flex;align-items:center;justify-content:space-between;color:#d1def6}
+aside h2 span{font:13px var(--mono);letter-spacing:.03em;color:#9eb3d3}
+.preview{overflow-wrap:anywhere;white-space:pre-wrap;max-height:305px;overflow:auto;font-size:17px;line-height:1.83;flex:auto;padding:15px 0 26px;user-select:all}
+#command{color:#9cbcfe;font:600 17px var(--mono)}
+.idle{color:#a2b4d0}
+#copy{width:100%;display:flex;align-items:center;justify-content:center;gap:9px;border:0;font-weight:650;padding:12px;border-radius:10px;color:#122445;background:#b4ceff}
+#copy:hover{background:#d7e6ff}
+#copy:disabled{opacity:.65;cursor:default}
+#message{text-align:center;font-size:13px;color:#bfcee8;margin-top:10px;min-height:21px}
+footer{font-size:14px;color:var(--grey);margin-top:25px;display:flex;justify-content:space-between;gap:8px 20px;align-items:center;flex-wrap:wrap}
+footer button{background:transparent;border:0;padding:2px 0;color:var(--blue);font-weight:600;text-align:left}
+#setup{font-size:14px;line-height:1.8;background:white;border-radius:9px;padding:18px 22px;margin-top:15px;border:1px solid var(--light)}
+#setup code{display:block;overflow-wrap:anywhere;user-select:all;margin-top:7px}
+@media(max-width:770px){.layout{grid-template-columns:1fr}.entry,aside{padding:23px}header{margin:28px 0 22px}nav{padding:18px 0}header p{font-size:14px}.preview{min-height:100px;padding:4px 0 24px}footer{margin-top:17px}.en{font-size:13px}.brand{gap:6px}}
+@media(max-width:385px){.types span{font-size:12px}.version{font-size:12px}.entry,aside{padding:18px}.en{display:none}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="产品"><div class="brand">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none">
+<rect width="36" height="36" rx="10" fill="#214acc"/><g stroke="white" stroke-width="2.5" stroke-linecap="round">
+<path d="M7 9c10 0 8 9 15 9h6M7 27c10 0 8-9 15-9"/><path d="M7 18h21M24 14l4 4-4 4"/></g></svg>
+万技归一 <span class="en">Skill Fusion</span></div><span class="version">v1.0.0</span></nav>
+<header><h1>你想做一个什么技能？</h1><p>填入领域或具体任务，复制指令到 Codex 新对话。<code>$skill-fusion</code> 会查找高手的做法，比较、试用，再合成一个技能。</p></header>
+<div class="layout">
+<section class="entry" aria-label="输入任务">
+<fieldset><legend>选择任务</legend><div class="types">
+<label><input name="mode" type="radio" value="new" checked><span>新建技能</span></label>
+<label><input name="mode" type="radio" value="upgrade"><span>升级已有技能</span></label>
+<label><input name="mode" type="radio" value="research"><span>只做调研</span></label>
+</div></fieldset>
+<h2><label id="label" for="topic">领域或任务</label></h2>
+<textarea id="topic" rows="4" maxlength="1200" spellcheck="false" placeholder="例如，帮我从实验数据绘制适合机器学习会议的论文图表"></textarea>
+<div class="suggest" id="examples"><span>试试</span><button>科研绘图</button><button>用户访谈</button><button>更新说明</button></div>
+</section>
+<aside><h2>指令预览 <span>CODEX</span></h2>
+<div class="preview" id="preview"><span id="command">$skill-fusion</span> <span id="content" class="idle">请输入一个领域，或选一个例子。</span></div>
+<button id="copy" disabled><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="6" width="10" height="12" rx="2"/><path d="M4 14a2 2 0 0 1-1-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2"/></svg>复制指令</button>
+<p id="message" role="status" aria-live="polite">页面仅在本机生成文本，不发送内容。</p>
+</aside>
+</div>
+<footer><span>首次安装请先运行 <code>Install-Windows.cmd</code>，等窗口显示 <code>READY</code>。</span><button id="toggle" aria-expanded="false" aria-controls="setup">其他安装方式 ＋</button></footer>
+<div id="setup" hidden>也可以把下面这段话发给 Codex。安装成功后，新开对话粘贴任务指令。如果列表没有刷新，请重启 Codex。<code>请用 $skill-installer 安装 https://github.com/mengmian404/skill-fusion/tree/v1.0.0/skills/skill-fusion 到我的全局技能目录。保留已有的同名自定义版本。</code></div>
+</main>
+<script>
+const node = id => document.getElementById(id)
+const samples = {
+  '科研绘图':'把机器学习实验数据画成论文图表，重点检查坐标、误差线和可读性。',
+  '用户访谈':'从访谈纪要提炼产品洞察，区分原话、推断和反例。',
+  '更新说明':'从 Git 记录写面向用户的更新说明，别把已撤回的功能写成已上线。'
+}
+function render(){
+  const choice=document.querySelector('input:checked').value
+  const value=node('topic').value.trim()
+  node('label').textContent=choice==='upgrade'?'原技能名称或路径，以及改进目标':'领域或任务'
+  node('topic').placeholder=choice==='upgrade'?'例如，更新我的 write-release-notes 技能，保留原版做对照':'例如，帮我从实验数据绘制适合机器学习会议的论文图表'
+  node('examples').style.display=choice==='upgrade'?'none':'flex'
+  const text={new:value,upgrade:'重新调研并优化已有技能，保留原版做对照。目标如下\n'+value,research:'只调研现成技能、高手做法和失败案例，列出一手来源和建议，暂不生成或安装技能。\n'+value}
+  node('content').textContent=value?text[choice]:'请先填写任务。'
+  node('content').className=value?'':'idle'
+  node('copy').disabled=!value
+  node('message').textContent='页面仅在本机生成文本，不发送内容。'
+}
+document.querySelectorAll('input').forEach(x=>x.addEventListener('change',render))
+document.querySelectorAll('#examples button').forEach(x=>x.onclick=()=>{node('topic').value=samples[x.textContent];render()})
+node('topic').addEventListener('input',render)
+node('toggle').onclick=function(){
+  const open=node('setup').hidden
+  node('setup').hidden=!open
+  this.setAttribute('aria-expanded',String(open))
+  this.textContent='其他安装方式 '+(open?'−':'＋')
+}
+node('copy').onclick=async function(){
+  try{
+    await navigator.clipboard.writeText(node('preview').textContent)
+    node('message').textContent='已复制，切换到 Codex 新对话粘贴即可。'
+  }catch(error){
+    const sel=window.getSelection(),range=document.createRange()
+    range.selectNodeContents(node('preview'));sel.removeAllRanges();sel.addRange(range)
+    node('message').textContent='指令已选中，请按 Ctrl+C 或 ⌘C 复制。'
+  }
+}
+render()
+</script>
+</body>
+</html>

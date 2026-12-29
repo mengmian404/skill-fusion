@@ -1,0 +1,673 @@
+"""Local workspace, provenance, snapshots and test evidence for Skill Fusion. Python 3.10+."""
+from __future__ import annotations
+
+import argparse
+from datetime import date, datetime, timedelta
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+from urllib.parse import quote, urlsplit, urlunsplit
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+VERSION = "1.0.0"
+SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
+RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
+ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}
+KINDS = {"practice": "实践记录", "skill": "技能原文", "spec": "规范", "counter": "反例",
+         "local": "本地材料", "lead": "线索"}
+CHANNELS = {"direct": "直接检索", "index": "公开索引", "blocked": "受限", "local": "本地", "skip": "未查"}
+MODE = {"isolated": "独立执行", "session": "同会话试做", "script": "仅脚本", "review": "静态判断", "skip": "未测"}
+
+
+def need(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+
+def string(s):
+    return isinstance(s, str) and bool(s.strip())
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+
+
+def unique(pairs):
+    result = {}
+    for k, v in pairs:
+        need(k not in result, f"duplicate JSON key {k}")
+        result[k] = v
+    return result
+
+
+def safe_part(x):
+    return (x not in {"", ".", ".."} and not RESERVED.fullmatch(x)
+            and not re.search(r'[\x00-\x1f\\:*?"<>|/]', x) and x[-1] not in " .")
+
+
+def plain(path):
+    need(not path.is_symlink() and not (getattr(path.lstat(), "st_file_attributes", 0)
+                                       & stat.FILE_ATTRIBUTE_REPARSE_POINT), f"link not allowed: {path}")
+
+
+def inside(root, rel):
+    need(string(rel) and all(map(safe_part, rel.split("/"))), f"expected safe relative path: {rel}")
+    p = root
+    for piece in rel.split("/"):
+        p = p / piece
+        if p.exists() or p.is_symlink():
+            plain(p)
+    need(p.resolve().is_relative_to(root.resolve()), "path outside project")
+    return p
+
+
+def load(p):
+    plain(p)
+    try:
+        return json.loads(p.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    except ValueError as e:
+        raise ValueError(f"{p.name}: {e}") from e
+
+
+def write(p, obj):
+    if isinstance(obj, str):
+        obj = obj.encode("utf-8")
+    elif not isinstance(obj, bytes):
+        obj = (json.dumps(obj, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=p.parent, delete=False) as f:
+            tmp = Path(f.name)
+            f.write(obj)
+        tmp.replace(p)
+    finally:
+        if tmp:
+            tmp.unlink(missing_ok=True)
+
+
+def check_name(name):
+    need(string(name) and len(name) <= 64 and SLUG.fullmatch(name) and safe_part(name), "choose a short lowercase hyphenated name")
+
+
+def plan(b):
+    anchor = date.fromisoformat(b["started"][:10])
+    start = anchor - timedelta(days=b["days"] - 1)
+    back = anchor - timedelta(days=max(b["days"], 90) - 1)
+    key, alt = b["topic"], b["keywords"] or b["topic"]
+    return f"""# {key}
+
+建项 {b['started']}。近期按本地自然日 {start} 至 {anchor}，扩展检索起于 {back}。原始做法不限年代。若用户另有精确时段，按用户要求，记下时区。续跑时沿用原时间，查新用新轮次。
+
+以下是待改写的检索式，不是已查记录。仅用可公开的术语查询。用户原文、项目名、私有数据和本地路径不能直接发到外部。
+
+- 找技能 `site:github.com "{alt}" "SKILL.md"`。找实际用例 `"{alt}" workflow case study before after`。
+- 找近期改动 `"{alt}" changelog after:{start - timedelta(days=1)}`。查文件的改动或发行记录。
+- 找实践者 `{key} 我的工作流 复盘 具体步骤`。再按作者、公司、产品或产物名追个人主页、分享和原始文件。
+- 找反例 `"{alt}" failed regression limitations` 和 `{key} 踩坑 弃用 返工`。对立预测用相同任务检验。
+- 社区 `site:x.com "{alt}" workflow`、`site:xiaohongshu.com "{key}" 实操`。用站内搜索时另记排序、原帖和可见范围，补本领域的专业社区。
+- 查工具现行文档、样例与限制，另找不用技能或只用一句话的做法。把新发现的术语和反例带入下一轮。
+"""
+
+
+def test_key(case, inputs):
+    refs = {r: inputs.get("materials", {}).get(r) for r in case.get("files", [])}
+    return sha(canonical([case["prompt"], case["checks"], refs]))
+
+
+def previous_info(previous):
+    trial = current(previous)
+    if not trial or not inside(trial, "receipt.json").exists():
+        return None
+    result = status(previous)
+    if result["action"] not in {"deliver", "inspect", "repair"}:
+        return None
+    old = load(inside(trial, "lock.json"))["inputs"]
+    return dict(trial=trial.name, state=result["state"], started=old["brief"]["started"],
+                target=old["brief"].get("target") or "未标注", files=old["files"],
+                cases={c["id"]:test_key(c, old) for c in old["cases"]})
+
+
+def start(a):
+    check_name(a.name)
+    need(1 <= a.days <= 3650, "days must be in 1..3650")
+    topic = (a.topic if a.topic is not None else Path(a.topic_file).read_text("utf-8-sig")).strip()
+    need(topic, "topic is empty")
+    root = Path(a.root or "outputs/Skill-Fusion/runs").resolve()
+    # Continue existing pre-rename projects without moving their evidence or changing explicit roots.
+    if a.root is None and not (root / a.name).exists():
+        for prior_root in ("Skill-Factory", "Skill-Foundry"):
+            original = (Path("outputs") / prior_root / "runs").resolve()
+            if (original / a.name / "brief.json").is_file():
+                root = original
+                break
+    root.mkdir(parents=True, exist_ok=True)
+    n, prev = 1, None
+    while True:
+        p = inside(root, a.name if n == 1 else f"{a.name}-r{n}")
+        if not p.exists():
+            break
+        prev, n = p, n + 1
+    prior = None
+    reason = "explicit" if a.refresh else None
+    if prev:
+        old = brief(prev)
+        need(old["name"] == a.name, "name collision")
+        if not a.refresh:
+            need(old["topic"] == topic and old["days"] == a.days, "previous project has another scope; choose a new name or --refresh")
+            latest = status(prev)
+            if latest.get("state") not in {"tested", "draft"}:
+                return latest
+            if a.target and old.get("target") != a.target:
+                reason = "target changed"
+            elif old["started"][:10] != now()[:10]:
+                reason = "new date"
+            else:
+                return latest
+        try:
+            prior = previous_info(prev)
+        except (ValueError, KeyError, OSError, TypeError):
+            # An explicit fresh start must remain possible when an older record is incomplete.
+            prior = None
+    b = dict(schema=1, version=VERSION, name=a.name, topic=topic, keywords=a.keywords, target=a.target,
+             days=a.days, started=now(), previous=prev.name if prev else None, refresh_reason=reason, prior=prior)
+    p.mkdir()
+    (p / "candidate" / a.name).mkdir(parents=True)
+    (p / "trials").mkdir()
+    write(p / "brief.json", b)
+    write(p / "search.md", plan(b))
+    write(p / "evidence.json", dict(search=[], sources=[], decisions=[], gaps=[]))
+    write(p / "cases.json", [])
+    return status(p)
+
+
+def brief(p):
+    b = load(inside(p, "brief.json"))
+    need(isinstance(b, dict) and b.get("schema") == 1, "not a Skill Fusion project")
+    check_name(b["name"])
+    return b
+
+
+def indexed(rows, label):
+    need(isinstance(rows, list), f"{label} must be an array")
+    out = {}
+    for r in rows:
+        need(isinstance(r, dict) and string(r.get("id")) and re.fullmatch("[a-zA-Z0-9_-]{1,48}", r["id"]), f"invalid {label} ID")
+        need(r["id"] not in out, f"duplicate {label} {r['id']}")
+        out[r["id"]] = r
+    return out
+
+
+def fields(r, *names):
+    need(isinstance(r, dict), "expected an object")
+    for k in names:
+        need(string(r.get(k)), f"missing {k} in {r.get('id','record')}")
+
+
+def label_url(s):
+    u = urlsplit(s)
+    need(u.scheme in {"http", "https"} and u.hostname and not u.username and not u.password
+         and not re.search(r'[\s<>\\]', s), "use a clean public link or a local source")
+    need(not re.search(r"(?i)[?&](?:token|access_token|auth|key|signature|xsec_token|api_key|x-amz-signature)=", s),
+         "remove private link parameters")
+    host = u.netloc.lower().removeprefix("www.")
+    host = "x.com" if host in {"twitter.com", "mobile.twitter.com"} else host
+    path = u.path.rstrip("/")
+    if host == "x.com" and (m := re.search(r"/status/(\d+)", path)):
+        path = "/status/" + m[1]
+    query = "&".join(k for k in u.query.split("&") if not re.match(r"(utm_\w+|s|t|ref|fbclid|gclid)=", k))
+    return urlunsplit(("https", host, path, query, ""))
+
+
+def review(b, evidence, cases):
+    e = evidence
+    need(isinstance(e, dict) and isinstance(e.get("search"), list) and e["search"], "record where you searched, including gaps")
+    for r in e["search"]:
+        fields(r, "where", "how", "query", "note")
+        need(r["how"] in CHANNELS, "search.how should be " + "/".join(CHANNELS))
+    need(isinstance(e.get("gaps"), list) and all(map(string, e["gaps"])), "gaps must be a list of notes")
+    ids = indexed(cases, "case")
+    for c in cases:
+        fields(c, "kind", "prompt")
+        need(c["kind"] in {"normal", "edge", "negative", "transfer"}, "unknown case kind")
+        checks = c.get("checks")
+        need(isinstance(checks, list) and checks and all(map(string, checks)) and len(set(checks)) == len(checks),
+             f"{c['id']}: list distinct observable checks")
+    need({"normal", "edge", "negative"} <= {c["kind"] for c in cases}, "cover normal, edge and negative prompts")
+    sources = indexed(e.get("sources"), "source")
+    end = date.fromisoformat(b["started"][:10])
+    first = end - timedelta(days=b["days"] - 1)
+    recent, origins, seen, warnings = [], set(), {}, []
+    for s in sources.values():
+        fields(s, "who", "origin", "kind", "at", "note")
+        need(s["kind"] in KINDS, "unknown source kind")
+        local = s["kind"] == "local"
+        if not local:
+            fields(s, "url")
+            key = label_url(s["url"])
+            need(key not in seen, f"same source {s['id']} / {seen.get(key)}; merge and cite its distinct sections")
+            seen[key] = s["id"]
+        if s.get("date") is not None:
+            d = date.fromisoformat(s["date"])
+            need(d <= datetime.now().astimezone().date(), f"future source {s['id']}")
+            fields(s, "event")
+            if first <= d <= end and not local and s["kind"] != "lead":
+                recent.append(s["id"])
+        if s["kind"] not in {"lead", "local"}:
+            origins.add(s["origin"].strip().casefold())
+    need(isinstance(e.get("decisions"), list) and e["decisions"], "record decisions")
+    adopted = set()
+    for item in e["decisions"]:
+        fields(item, "rule", "route", "why")
+        route, refs = item["route"], item.get("from")
+        need(route in ROUTES and isinstance(refs, list) and all(k in sources for k in refs), "invalid decision route or origin")
+        need(isinstance(item.get("tests", []), list) and all(i in ids for i in item.get("tests", [])),
+             "use existing test IDs in each decision")
+        if route in {"core", "reference", "script"}:
+            need(any(sources[k]["kind"] != "lead" for k in refs), "a lead alone cannot support an adopted rule; use probe or identify local evidence")
+            need(item.get("tests"),
+                 "link each retained rule to an existing test ID")
+            adopted.update(k for k in refs if sources[k]["kind"] != "lead")
+    kinds = {sources[k]["kind"] for k in adopted}
+    if "practice" not in kinds:
+        warnings.append("保留项缺少可定位的一手实践，不能推断业内在用。")
+    if not any(s["kind"] == "skill" for s in sources.values()):
+        warnings.append("没有核对到现成技能原文。")
+    if not recent:
+        warnings.append("未核实近期有日期的非线索材料，不能称为近期新做法。")
+    if len(origins) < 2:
+        warnings.append("外部原始出处不足两组，不能据此声称业内共识。")
+    if not any(x["route"] in {"drop", "probe"} for x in e["decisions"]):
+        warnings.append("未记录舍弃或待验证项，请检查有无重复、冲突或冗余。")
+    return dict(origins=len(origins), recent=recent, warnings=warnings,
+                anchored="practice" in kinds, local_basis="local" in kinds)
+
+
+def read_candidate(folder, name):
+    """Package only the skill, never trial data or downloaded inputs."""
+    plain(folder)
+    files, size = {}, 0
+    for base, dirs, names in os.walk(folder, onerror=raise_error):
+        for file in sorted(dirs + names):
+            p = Path(base) / file
+            rel = p.relative_to(folder).as_posix()
+            plain(p)
+            if file == "__pycache__":
+                if file in dirs:
+                    dirs.remove(file)
+                continue
+            need(safe_part(file) and not file.startswith(".") and not file.lower().endswith(
+                (".pfx", ".key", ".pem", ".env", ".kdbx", ".p12", ".exe", ".dll", ".pyc", ".zip")),
+                f"unexpected file in candidate: {rel}")
+            need(rel == "SKILL.md" or rel.split("/")[0] in {"scripts", "references", "assets", "agents"},
+                 f"keep only the skill in candidate, move {rel} outside it")
+            if file in dirs:
+                continue
+            need(p.is_file() and p.stat().st_nlink == 1, f"expected a regular file: {rel}")
+            size += p.stat().st_size
+            need(size <= 48 * 1024 * 1024 and len(files) < 1024, "keep large datasets and downloads outside the skill")
+            data = p.read_bytes()
+            need(not re.search(rb"-----BEGIN (?:OPENSSH |RSA |EC |DSA )?PRIVATE KEY-----|(?:github_pat_|ghp_|sk-proj-)[a-zA-Z0-9_-]{24,}", data),
+                 f"possible private credential in {rel}")
+            files[rel] = data
+    need(len({k.casefold() for k in files}) == len(files), "case-insensitive filename collision")
+    need("SKILL.md" in files, "write candidate/<name>/SKILL.md")
+    text = files["SKILL.md"].decode("utf8").replace("\r\n", "\n")
+    header = re.match(r"\A---\n(.*?)\n---(?:\n|$)(.*)\Z", text, re.S)
+    need(header and header[2].strip(), "add YAML frontmatter and a nonempty body")
+    head = header[1]
+    props = {}
+    for key in ("name", "description"):
+        v = re.findall("^" + key + r":[ \t]*(.*)$", head, re.M)
+        need(len(v) == 1, f"provide a single-line {key}")
+        props[key] = v[0].strip().strip("\"'")
+    desc = props["description"]
+    need(props["name"] == name and 1 <= len(desc.strip()) <= 1024 and desc not in {">", "|"} and not set("<>") & set(desc),
+         "verify skill name and description")
+    try:
+        import yaml
+    except ImportError:
+        need(not re.search(r"(?m)^description:[ \t]*[^\"'\n].*:[ \t]", head), "quote description containing a colon")
+    else:
+        parsed = yaml.safe_load(head)
+        need(isinstance(parsed, dict) and parsed.get("name") == name and string(parsed.get("description")), "invalid YAML values")
+    need(not re.search(r"(?im)^\s*\[TODO[:\]]", text), "replace scaffold placeholders")
+    for rel, data in files.items():
+        if rel.endswith(".py"):
+            compile(data, rel, "exec")
+        if rel.endswith(".md"):
+            for target in re.findall(r"\]\(([^) \n]+)\)", data.decode("utf-8-sig")):
+                target = target.split("#", 1)[0]
+                if target and not target.startswith(("https://", "http://", "mailto:")):
+                    base = folder / rel
+                    loc = (base.parent / target).resolve()
+                    need(loc.is_relative_to(folder.resolve()) and loc.relative_to(folder.resolve()).as_posix() in files,
+                         f"broken or nonportable link in {rel}: {target}")
+    return files
+
+
+def raise_error(err):
+    raise err
+
+
+def manifest(files):
+    return {k: sha(v) for k, v in sorted(files.items())}
+
+
+def file_hash(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def materials(p, cases):
+    result = {}
+    for c in cases:
+        refs = c.get("files", [])
+        need(isinstance(refs, list) and all(map(string, refs)), "case files must be a list of relative input paths")
+        for rel in refs:
+            need(rel.split("/")[0].casefold() not in {"trials", "candidate"}, "keep original test input outside candidate and trials")
+            source = inside(p, rel)
+            need(source.is_file(), f"missing input file: {rel}")
+            if rel not in result:
+                result[rel] = file_hash(source)
+    return result
+
+
+def data(p):
+    b = brief(p)
+    e = load(inside(p, "evidence.json"))
+    c = load(inside(p, "cases.json"))
+    summary = review(b, e, c)
+    folder = inside(p, "candidate/" + b["name"])
+    files = read_candidate(folder, b["name"])
+    meta = dict(brief=b, evidence=e, cases=c, files=manifest(files))
+    extra = materials(p, c)
+    if extra:
+        meta["materials"] = extra
+    for kind, path in (("reference", "references/"), ("script", "scripts/")):
+        if any(d["route"] == kind for d in e["decisions"]):
+            need(any(k.startswith(path) for k in files), f"decision {kind} has no resource in {path}")
+    return meta, files, summary
+
+
+def current(p):
+    trials = inside(p, "trials")
+    items = sorted(t for t in trials.iterdir() if re.fullmatch(r"t\d{4}", t.name))
+    if items:
+        plain(items[-1])
+        return items[-1]
+
+
+def verify(t, metadata):
+    lock = load(inside(t, "lock.json"))
+    need(lock["inputs"] == metadata, "evidence, cases or candidate changed; freeze again and retest")
+    need(lock["digest"] == sha(canonical(metadata)), "lock mismatch")
+    name = metadata["brief"]["name"]
+    actual = read_candidate(inside(t, "snapshot/" + name), name)
+    need(manifest(actual) == metadata["files"], "trial snapshot changed; use a new trial")
+
+
+def freeze(p):
+    content, files, warnings = data(p)
+    name = content["brief"]["name"]
+    latest = current(p)
+    num = int(latest.name[1:]) + 1 if latest else 1
+    need(num < 10000, "too many trials in this project")
+    target = inside(p, f"trials/t{num:04d}")
+    lock = dict(created=now(), inputs=content, digest=sha(canonical(content)))
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        stage = Path(tmp) / target.name
+        for path, payload in files.items():
+            write(stage / "snapshot" / name / path, payload)
+        (stage / "artifacts").mkdir(parents=True, exist_ok=True)
+        write(stage / "lock.json", lock)
+        tests = [dict(id=c["id"], mode="", actual="", passed=[], note="", baseline=None) for c in content["cases"]]
+        write(stage / "results.json", dict(environment="", comparison="", runs=tests))
+        stage.rename(target)
+    return dict(project=str(p), action="test", trial=str(target), skill=str(target / "snapshot" / name),
+                results=str(target / "results.json"), **warnings)
+
+
+def status(p):
+    b = brief(p)
+    e = load(inside(p, "evidence.json"))
+    c = load(inside(p, "cases.json"))
+    out = dict(project=str(p), name=b["name"], started=b["started"], previous=b["previous"],
+               candidate=str(p / "candidate" / b["name"]), plan=str(p / "search.md"), action="research")
+    if b.get("target"):
+        out["target"] = b["target"]
+    if b.get("previous"):
+        out.update(refresh_reason=b.get("refresh_reason"), prior_trial=(b.get("prior") or {}).get("trial"))
+    if not isinstance(e, dict) or not e.get("search"):
+        return out
+    if not e.get("decisions") or not c:
+        return dict(out, action="design")
+    out.update(review(b, e, c))
+    if not inside(p, "candidate/" + b["name"] + "/SKILL.md").exists():
+        return dict(out, action="build")
+    inputs, files, _ = data(p)
+    t = current(p)
+    if t is None or load(inside(t, "lock.json"))["inputs"] != inputs:
+        return dict(out, action="freeze")
+    verify(t, inputs)
+    out.update(trial=str(t), results=str(t / "results.json"), action="test")
+    sealed = inside(t, "receipt.json")
+    if sealed.exists():
+        receipt = load(sealed)
+        for k, digest in receipt["digests"].items():
+            f = inside(t, k)
+            need(f.is_file() and file_hash(f) == digest, f"changed after finish: {k}; freeze and retest")
+        out.update(receipt["result"])
+        # Receipts remain usable if the entire project is moved.
+        out["report"] = str(t / "REPORT.md")
+        if "zip" in out:
+            archive = [k for k in receipt["digests"] if "/" not in k and k.endswith(".zip")]
+            need(len(archive) == 1, "ambiguous package in receipt")
+            out["zip"] = str(inside(t, archive[0]))
+    return out
+
+
+def measure(t, run, c, artifacts):
+    mode, actual, passed = run["mode"], run["actual"], run["passed"]
+    need(mode in MODE and isinstance(passed, list), f"{c['id']}: verify test mode and passed")
+    need(string(actual), f"{c['id']}: record actual outcome, file or reason to skip")
+    if mode == "skip":
+        need(not passed, "a skipped run cannot pass checks")
+    else:
+        need(len(passed) == len(c["checks"]) and all(isinstance(b, bool) for b in passed),
+             f"{c['id']}: record one true/false per check")
+    if actual.startswith("@"):
+        rel = actual[1:]
+        need(rel.startswith("artifacts/"), "put observed output under the trial's artifacts/ directory")
+        f = inside(t, rel)
+        need(f.is_file() and f.stat().st_size, f"missing test artifact {rel}")
+        artifacts[rel] = file_hash(f)
+    return mode, passed
+
+
+def evaluate(t, inputs, res):
+    fields(res, "environment", "comparison")
+    ids, failures, paired, artifacts = indexed(res["runs"], "run"), [], [], {}
+    live, skipped, checked = set(), [], []
+    need(set(ids) == {c["id"] for c in inputs["cases"]}, "each frozen case needs exactly one record, including skips")
+    for c in inputs["cases"]:
+        r = ids[c["id"]]
+        fields(r, "note")
+        mode, values = measure(t, r, c, artifacts)
+        if mode in {"isolated", "session"}:
+            live.add(c["kind"])
+        if mode == "skip":
+            skipped.append(c["id"])
+        for i, v in enumerate(values):
+            if not v:
+                failures.append(c["id"] + " / " + c["checks"][i])
+        if r.get("baseline") is not None:
+            other, base = measure(t, r["baseline"], c, artifacts)
+            if mode == other == "isolated":
+                need(not (r["actual"].startswith("@") and r["actual"] == r["baseline"]["actual"]),
+                     "do not reuse the same artifact as both runs")
+                paired.append(dict(id=c["id"], gain=sum(a and not b for a, b in zip(values, base)),
+                                   loss=sum(b and not a for a, b in zip(values, base)), checks=len(values)))
+        checked.append((c, r))
+    return dict(pairs=paired, failures=failures, skipped=skipped,
+                practiced={"normal", "edge"} <= live), artifacts, checked
+
+
+def md(value):
+    return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", " ").replace("\r", "").replace("|", r"\|").replace("[", r"\[").replace("]", r"\]")
+
+
+def describe(inputs, res, counts, stats, checked, state, archive):
+    b, e = inputs["brief"], inputs["evidence"]
+    label = {"revise": "有失败项，先修复", "draft": "草稿，证据或实测有限", "tested": "本轮抽样通过"}[state]
+    lines = ["# " + md(b["topic"]), "", f"**{label}**　{b['name']}　{now()}",
+             "", f"本轮记录 {len(e['sources'])} 条材料，按记录归并为 {counts['origins']} 组外部非线索来源。"
+             f"在近 {b['days']} 个自然日有可定位日期的条目为 {', '.join(counts['recent']) or '无'}。日期对应下表所列事件。",
+             "", "## 取舍", "", "|去向|动作及适用条件|材料|理由|测试|", "|---|---|---|---|---|"]
+    for d in e["decisions"]:
+        lines.append(f"|{ROUTES[d['route']]}|{md(d['rule'])}|{md(', '.join(d['from']))}|{md(d['why'])}|{md(', '.join(d.get('tests', [])))}|")
+    old = b.get("prior")
+    if old:
+        changed = [k for k in set(old["files"]) | set(inputs["files"]) if old["files"].get(k) != inputs["files"].get(k)]
+        common = [c["id"] for c in inputs["cases"] if test_key(c, inputs) in old["cases"].values()]
+        lines.extend(["", "## 与上次版本核对", "",
+                      f"上次记录 {md(b['previous'])} / {md(old['trial'])}（{md(old['state'])}）。"
+                      f"目标环境从 {md(old['target'])} 到 {md(b.get('target') or '未标注')}。",
+                      f"按内容变更、新增或移除的文件共 {len(changed)} 个。"
+                      f"题面、检查条件和登记输入与上轮一致的题号为 {md(', '.join(common)) or '无'}。",
+                      "这里只比对版本与测试输入。旧成绩不作为本轮同环境的对照。"])
+    lines.extend(["", "## 证据与边界", ""])
+    for s in e["sources"]:
+        title = md(s["who"])
+        if s["kind"] != "local":
+            title = f"[{title}](<{s['url']}>)"
+        date_text = md(s["date"] + " " + s["event"]) if s.get("date") else "日期待核"
+        lines.append(f"- **{s['id']}** {title}（{KINDS[s['kind']]}，{date_text}，{md(s['origin'])}）　{md(s['at'])}。{md(s['note'])}")
+    lines.extend(["", "## 查过哪里", ""])
+    for r in e["search"]:
+        lines.append(f"- {md(r['where'])}（{CHANNELS[r['how']]}）　{md(r['query'])}。{md(r['note'])}")
+    lines.extend(["", "## 本轮核验", "", md(res["environment"]), "", md(res["comparison"]), ""])
+    if not stats["pairs"]:
+        lines.append("本轮无成对的独立执行记录。不能据此认定技能优于裸模型或旧版。")
+    else:
+        lines.append("按提交的独立执行记录逐项比较。是否同条件需核对原始输入。小样本不代表总体效果。")
+        for v in stats["pairs"]:
+            lines.append(f"- {v['id']} 共 {v['checks']} 项，新增通过 {v['gain']} 项，退步 {v['loss']} 项。")
+    for c, r in checked:
+        label = {"normal":"常规任务", "edge":"边界情形", "negative":"相邻请求", "transfer":"迁移试用"}[c["kind"]]
+        title = md(c["title"][:90]) if string(c.get("title")) else label
+        lines.extend(["", "### " + c["id"] + "　" + title, ""])
+        for rel in c.get("files", []):
+            lines.append(f"- [测试输入]({quote('../../' + rel)})　{md(rel)} · {inputs['materials'][rel][:12]}")
+        for k, x in [("候选", r), ("对照", r.get("baseline"))]:
+            if x:
+                value = x["actual"]
+                observed = "[查看试用产物](" + quote(value[1:]) + ")" if value.startswith("@") else md(value)
+                lines.append(f"- {k}（{MODE[x['mode']]}）　{observed}")
+                for i, v in enumerate(x["passed"]):
+                    lines.append(f"  - {'通过' if v else '失败'}　{md(c['checks'][i])}")
+        lines.append("- " + md(r["note"]))
+    lines.extend(["", "## 未解决项与范围", ""])
+    lines.extend("- " + md(w) for w in counts["warnings"] + e["gaps"] + stats["failures"])
+    if stats["skipped"]:
+        lines.append("- 未测 " + ", ".join(stats["skipped"]))
+    if not stats["practiced"]:
+        lines.append("- 常规与边界情形尚未都做过完整执行。")
+    lines.extend(["", "程序检查文件、关联与记录完整性。原文理解、同源判断和测试判定由本次执行者负责。静态判断无法证明客户端的实际触发率。", ""])
+    if archive:
+        lines.extend([f"[本地压缩包]({archive['file']})（仅包含技能）", "", f"SHA-256  {archive['sha256']}", ""])
+    return "\n".join(lines)
+
+
+def pack(files, name):
+    data = io.BytesIO()
+    with ZipFile(data, "w") as z:
+        for key in sorted(files):
+            entry = ZipInfo(name + "/" + key, (2025, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = (stat.S_IFREG | 0o644) << 16
+            z.writestr(entry, files[key], compress_type=ZIP_DEFLATED, compresslevel=9)
+    with ZipFile(data) as z:
+        need(z.testzip() is None and {p: z.read(name + "/" + p) for p in files} == files, "archive readback mismatch")
+    return data.getvalue()
+
+
+def finish(p):
+    inputs, files, counts = data(p)
+    t = current(p)
+    need(t, "freeze before running trials")
+    verify(t, inputs)
+    if inside(t, "receipt.json").exists():
+        return status(p)
+    res = load(inside(t, "results.json"))
+    stats, digests, checked = evaluate(t, inputs, res)
+    state = ("revise" if stats["failures"] else "draft" if stats["skipped"] or not counts["anchored"]
+             or not stats["practiced"] else "tested")
+    name = inputs["brief"]["name"]
+    result = dict(state=state, action="repair" if state == "revise" else "inspect" if state == "draft" else "deliver",
+                  report=str(t / "REPORT.md"), **stats)
+    archive = None
+    if state != "revise":
+        path = name + ("-draft" if state == "draft" else "") + ".zip"
+        blob = pack(files, name)
+        write(inside(t, path), blob)
+        digests[path] = sha(blob)
+        archive = dict(file=path, sha256=sha(blob))
+        result.update(zip=str(t / path), sha256=sha(blob))
+    write(inside(t, "REPORT.md"), describe(inputs, res, counts, stats, checked, state, archive))
+    for name in ("lock.json", "results.json", "REPORT.md"):
+        digests[name] = sha((t / name).read_bytes())
+    write(inside(t, "receipt.json"), dict(completed=now(), digests=digests, result=result))
+    return status(p)
+
+
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=VERSION)
+    cmds = parser.add_subparsers(dest="command", required=True)
+    init = cmds.add_parser("start", help="create or resume a local workspace")
+    init.add_argument("--name", required=True)
+    group = init.add_mutually_exclusive_group(required=True)
+    group.add_argument("--topic")
+    group.add_argument("--topic-file")
+    init.add_argument("--keywords", default="", help="English or alternate public task keywords")
+    init.add_argument("--root", help="custom workspace for this skill")
+    init.add_argument("--days", type=int, default=14, help="recent local calendar days including today")
+    init.add_argument("--target", help="confirmed target environment or model label, if known")
+    init.add_argument("--refresh", action="store_true", help="start a fresh sibling revision, retaining old evidence")
+    for cmd in ("status", "freeze", "finish"):
+        cmds.add_parser(cmd).add_argument("--project", required=True)
+    opts = parser.parse_args(argv)
+    if opts.command == "start":
+        return start(opts)
+    return {"status": status, "freeze": freeze, "finish": finish}[opts.command](Path(opts.project).resolve())
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    try:
+        result = cli()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    except Exception as exc:
+        print(json.dumps(dict(action="correct", error=type(exc).__name__, detail=str(exc)[:900]), ensure_ascii=False),
+              file=sys.stderr)
+        sys.exit(2)

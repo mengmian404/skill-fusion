@@ -1,0 +1,4 @@
+interface:
+  display_name: "万技归一 · Skill Fusion"
+  short_description: "广搜各家技能和高手的实战方法，取长补短，实测后合成一个更强的技能"
+  default_prompt: "用 $skill-fusion 搜集这个领域的优秀技能和高手做法，实测取舍，帮我合成一个最适合当前模型的技能。"

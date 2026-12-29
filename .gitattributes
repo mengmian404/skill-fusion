@@ -1,0 +1,2 @@
+# Keep the verified package bytes intact on all platforms.
+* -text

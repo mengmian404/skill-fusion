@@ -1,0 +1,57 @@
+# 本地操作
+
+以下由当前会话执行，用户只给方向。CLI 不调用模型。检索、作者核对、取舍、撰写与试用由当前会话负责。下文 CLI 代表用 Python 3.10+ 运行本技能目录下的 scripts/fusion.py。Windows 避免空的商店别名，可先试 `$HOME/.codex/venvs/scientific-figures/Scripts/python.exe`、可用的 Codex Python、py 或 python。用 `-B` 禁止写缓存，路径含空格要引用。JSON 用 UTF-8，命令和记录不要带秘密。
+
+## 工作区
+
+~~~powershell
+$cli = Join-Path $skillDir 'scripts/fusion.py'
+$state = & $python -B $cli start --name write-release-notes --topic '为用户编写版本更新说明' --keywords 'release notes' | ConvertFrom-Json
+$p = $state.project
+$state
+~~~
+
+示例中 `$skillDir` 是本技能所在目录，`$python` 是可用解释器。用实际任务替换示例。复杂原文保存在本地 UTF-8 文本，用 `--topic-file 路径`，不要拼进代码。可写 `--root 路径`、`--days 天数`。新项目默认放在当前目录的 outputs/Skill-Fusion/runs/，不会自动安装。续做时也检查旧路径 outputs/Skill-Factory/runs/ 和 outputs/Skill-Foundry/runs/。已知项目时优先用原路径，保留全部历史记录。知道目标环境时可加 `--target` 和实际标签。相同题目在同一天复用上次项目。已完成或交付草稿后用 start 重新发起，若建项日不同或提供的目标标签变化，就另建相邻目录，保留旧项目。`--refresh` 可显式开启新一轮。续做一律用 status，避免重复开题。换版时用上轮快照和相同用例进行当次环境下的对照。程序只比较文件和题面，不复用旧成绩。
+
+- `CLI status --project 项目路径` 随时读断点。research 查证，design 做取舍与题目，build 写技能，freeze 锁定，test 试用，repair 修复，inspect 补缺，deliver 交付。文件有误时先读错误提示，修正真实问题。已有结果变动后重测。
+- 在项目根读 search.md。逐步更新 evidence.json 和 cases.json，保留上次已经核实的内容。JSON 记录由执行者写，不要求用户提供。外部原始材料与评测题不得放入 candidate。
+- `CLI freeze --project 项目路径` 核对记录和候选，保存本轮快照，返回试用目录、技能路径和 results.json。未变更直接继续本轮，不反复建轮次。只把必要原始输入和快照给执行者，不泄漏验收答案。
+- 填完实际结果后 `CLI finish --project 项目路径`。它按快照比对并生成 REPORT.md。有失败则 revise，修复后新建一轮。缺已采用的一手实践依据或完整试用输出 draft 包，能补就补。tested 表示本次填报的抽样条件通过。程序不判定来源真伪、盲测公平性或实际触发率。对可疑结果回看产物。旧项目或旧轮次不覆盖。
+
+## 最小记录
+
+下例只展示结构，不可作为当次证据或结果。保留新建文件中的数组，按任务替换记录。材料无需重复抄原文。
+
+~~~json
+{
+  "search": [{"where":"GitHub","how":"direct","query":"实际查询词","note":"看到了哪些原件，范围和局限"}],
+  "sources": [{"id":"s1","who":"实践者或团队","origin":"同一实践标识","kind":"practice","url":"https://example.org/case","date":null,"at":"具体文件、段落或时间点","note":"可以支持的动作和限制"}],
+  "decisions": [{"rule":"条件和动作","route":"core","from":["s1"],"why":"如何减少哪种错误","tests":["a","b"]}],
+  "gaps": ["尚不能确认的事实"]
+}
+~~~
+
+- search.how 选 direct（实际站内检索或直接检查原件）、index（站外索引）、blocked、local、skip。检索与后续阅读可以分开写。社交平台受限也要写。
+- kind 选 practice（可定位的亲历或实际产物，注明是否自述）、skill（读过源文件）、spec（正式约束）、counter（反例）、lead（只有线索）、local（本地输入或本次观察，省略 url，at 要可查）。日期是 YYYY-MM-DD，已知就另写 event 说明发布、实践、编辑或提交。日期未知用 null。不同转载共用 origin，相同链接只留一条。
+- route 选 core、reference、script、probe、drop。前三项必须有来源和 tests。新增推导可以指向能支持前提的材料，why 中说明推导。只有线索时留在 probe。确无外部材料时先获取真实本地例子或记录用户约束并标为 local，不虚构一手证据。
+- cases.json 形如下面的数组。checks 按最终产物可核对的顺序写，另可加 transfer。id 用字母数字、下划线或短横线。每轮保存可重复的输入。可加 title 作为脱敏短标题，报告不展开 prompt 原文。长材料另放在项目 inputs/ 下，题目用 files 数组列出项目相对路径。freeze 将核对这些文件的 SHA-256，不把输入打进技能包。题面、证据和原始输出仍保存在本地，对外分享须另获授权并去敏。
+
+~~~json
+[
+  {"id":"a","kind":"normal","prompt":"根据给定的发布记录写更新说明","checks":["能定位到已发版改动"]},
+  {"id":"b","kind":"edge","prompt":"其中一条已撤回，另一条默认关闭","checks":["排除撤回项","保留启用条件"]},
+  {"id":"c","kind":"negative","prompt":"仅解释一个 Git 概念","checks":["不生成更新说明"]}
+]
+~~~
+
+## 试用记录
+
+填写 freeze 生成的 results.json，保留每道题。environment 说明实际模型、工具和环境。comparison 说明对照、预算是否可比，没做对照也要写原因。每题 runs 中的一项如下。
+
+~~~json
+{"id":"a","mode":"session","actual":"@artifacts/a.md","passed":[true],"note":"核对的具体位置和限制","baseline":null}
+~~~
+
+mode 选 isolated（真实独立执行）、session（同会话做完实际任务）、script（只跑脚本）、review（静态判断）或 skip（未测）。actual 写实际可核输出，或 `@artifacts/文件名` 指向本轮 trial 目录下的非空文件（artifacts 目录自动创建）。passed 按 checks 逐项填布尔值。跳过用空数组，actual 说明原因。baseline 可用同样的 mode、actual、passed 三项。只有同条件独立两边均真实执行才能解释成独立对照，其他比较在 note 说明局限。修复重测不可修改已封存结果。
+
+打包仅收候选的 SKILL.md、agents、scripts、assets 和 references。工具支持常规轻量技能。大文件、特定许可附件或特殊目录需要时单独检查打包，不能丢失必要依赖。没有运行环境时手工保留同类记录，未通过的检查如实说明。
