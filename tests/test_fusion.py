@@ -15,6 +15,80 @@ def write(p,v):
     p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(v if isinstance(v,str) else json.dumps(v,ensure_ascii=False,indent=1),encoding="utf8")
 
+class Commands(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="sf command ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.pkg = self.root / "chart"
+        self.pkg.mkdir()
+        self.entry = self.pkg / "SKILL.md"
+        write(self.entry, '---\nname: chart\ndescription: Test a chart\n---\n# Chart\nCheck axis units.\n')
+
+    def snapshot(self):
+        return {p.relative_to(self.root): (p.read_bytes(), p.stat().st_mtime_ns) if p.is_file() else None
+                for p in self.root.rglob("*")}
+
+    def test_check_is_static_and_read_only(self):
+        write(self.pkg / "scripts" / "unused.py",
+              'raise RuntimeError("the checker must never execute this file")\n')
+        before = self.snapshot()
+        for path in (self.pkg, self.entry):
+            output = f.cli(["check", "--skill", str(path)])
+            self.assertEqual(output, dict(skill="chart", files=2, packaging="pass", behavior="untested"))
+        self.assertEqual(before, self.snapshot())
+
+    def test_check_detects_broken_link_without_repair(self):
+        write(self.entry, self.entry.read_text() + "[missing](references/gone.md)\n")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "broken"):
+            f.cli(["check", "--skill", str(self.pkg)])
+        self.assertEqual(before, self.snapshot())
+
+    def test_check_rejects_arbitrary_text_file(self):
+        other = self.pkg / "other.txt"
+        write(other, "arbitrary text")
+        with self.assertRaisesRegex(ValueError, "folder"):
+            f.cli(["check", "--skill", str(other)])
+
+    def test_check_rejects_bad_python(self):
+        write(self.pkg / "scripts" / "fail.py", "def missing(:\n")
+        with self.assertRaises(SyntaxError):
+            f.cli(["check", "--skill", str(self.pkg)])
+
+    def test_projects_preserve_multiple_revisions(self):
+        args = ["start", "--root", str(self.root), "--name", "note", "--topic", "private topic"]
+        p = f.cli(args)
+        r = f.cli(args + ["--refresh"])
+        before = self.snapshot()
+        data = f.cli(["projects", "--root", str(self.root)])
+        self.assertEqual([x["project"] for x in data["projects"]], [p["project"], r["project"]])
+        self.assertNotIn("private topic", json.dumps(data))
+        self.assertEqual(f.cli(["status", "--project", r["project"]]), r)
+        self.assertEqual(before, self.snapshot())
+
+    def test_projects_ignore_unrelated_and_flag_corrupt(self):
+        write(self.root / "broken" / "brief.json", "{")
+        good = f.cli(["start", "--root", str(self.root), "--name", "ok", "--topic", "public"])
+        data = f.cli(["projects", "--root", str(self.root)])
+        self.assertEqual([x["project"] for x in data["projects"]], [good["project"]])
+        self.assertEqual(data["skipped"], [str(self.root / "broken")])
+
+    def test_projects_scan_old_workspaces_without_creating_directories(self):
+        here = Path.cwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.root)
+        before = self.snapshot()
+        self.assertEqual(f.cli(["projects"]), dict(projects=[], skipped=[]))
+        self.assertEqual(before, self.snapshot())
+        for family in ("Skill-Fusion", "Skill-Factory", "Skill-Foundry"):
+            f.cli(["start", "--root", str(Path("outputs") / family / "runs"),
+                   "--name", "demo", "--topic", "test"])
+        rows = f.cli(["projects"])["projects"]
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(len({row["project"] for row in rows}), 3)
+
+
 class Workflow(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory(prefix="技能 工具 ")

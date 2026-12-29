@@ -15,7 +15,7 @@ import tempfile
 from urllib.parse import quote, urlsplit, urlunsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
 RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}
@@ -500,6 +500,42 @@ def packet(p, case_id):
                 scope="Local only. Check task and input contents for hints or private data. Provide the skill separately.")
 
 
+def projects(root=None):
+    """List local briefs without opening trial files or choosing between revisions."""
+    roots = ([Path(root).expanduser()] if root else
+             [Path("outputs") / name / "runs" for name in ("Skill-Fusion", "Skill-Factory", "Skill-Foundry")])
+    rows, skipped = [], []
+    for base in roots:
+        if not base.exists():
+            continue
+        plain(base)
+        for folder in sorted(base.iterdir(), key=lambda p: p.name.casefold()):
+            try:
+                plain(folder)
+                if not folder.is_dir():
+                    continue
+                entry = inside(folder, "brief.json")
+                if not entry.is_file():
+                    continue
+                b = brief(folder)
+                rows.append(dict(project=str(folder.resolve()), name=b["name"], started=b["started"]))
+            except (KeyError, OSError, ValueError, TypeError):
+                skipped.append(str(folder.absolute()))
+    return dict(projects=rows, skipped=skipped)
+
+
+def check_skill(path):
+    """Run our conservative packaging checks without executing any code from the skill."""
+    folder = Path(path).expanduser().absolute()
+    if folder.name == "SKILL.md" and folder.is_file():
+        plain(folder)
+        folder = folder.parent
+    need(folder.is_dir(), "expected a skill folder or its SKILL.md")
+    check_name(folder.name)
+    files = read_candidate(folder, folder.name)
+    return dict(skill=folder.name, files=len(files), packaging="pass", behavior="untested")
+
+
 def status(p):
     b = brief(p)
     e = load(inside(p, "evidence.json"))
@@ -772,6 +808,10 @@ def cli(argv=None):
     init.add_argument("--days", type=int, default=14, help="recent local calendar days including today")
     init.add_argument("--target", help="confirmed target environment or model label, if known")
     init.add_argument("--refresh", action="store_true", help="start a fresh sibling revision, retaining old evidence")
+    listing = cmds.add_parser("projects", help="list local projects without selecting or modifying one")
+    listing.add_argument("--root", help="scan one custom parent instead of the default runs folders")
+    check = cmds.add_parser("check", help="read-only packaging check, does not run the skill")
+    check.add_argument("--skill", required=True, help="skill directory or SKILL.md path")
     for cmd in ("status", "freeze", "finish"):
         cmds.add_parser(cmd).add_argument("--project", required=True)
     export = cmds.add_parser("packet", help="create a local ZIP of a frozen task without checks or answers")
@@ -780,6 +820,10 @@ def cli(argv=None):
     opts = parser.parse_args(argv)
     if opts.command == "start":
         return start(opts)
+    if opts.command == "projects":
+        return projects(opts.root)
+    if opts.command == "check":
+        return check_skill(opts.skill)
     project = Path(opts.project).resolve()
     if opts.command == "packet":
         return packet(project, opts.case)
