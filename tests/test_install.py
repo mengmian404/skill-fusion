@@ -1,5 +1,9 @@
 """Offline tests for the public installer. Only temporary user profiles are written."""
 import hashlib
+import importlib.util
+import contextlib
+import io
+from unittest.mock import patch
 import json
 import os
 from pathlib import Path
@@ -53,6 +57,98 @@ class Installer(unittest.TestCase):
         if not ok:
             self.assertNotIn("READY", log)
         return log
+
+    def make_legacy(self, alternate=False):
+        # A stand-in for a known release, so the suite is fully offline.
+        spec = importlib.util.spec_from_file_location("installer", self.pkg / "install.py")
+        installer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(installer)
+        target = self.home / ".agents" / "skills" / NAME if alternate else self.dst
+        shutil.copytree(self.src, target)
+        (target / "SKILL.md").write_text("offline legacy example", encoding="utf-8")
+        installer.LEGACY = files(target)
+        return installer, target
+
+    def upgrade(self, module, check=False):
+        log = io.StringIO()
+        with patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(log):
+            module.install(check)
+        return log.getvalue()
+
+    def test_upgrade_backup_and_repeat(self):
+        app, target = self.make_legacy()
+        before = files(self.home)
+        self.assertIn("would upgrade", self.upgrade(app, True))
+        self.assertEqual(files(self.home), before)
+        self.assertIn("Upgraded", self.upgrade(app))
+        self.assertEqual(files(target), files(self.src))
+        self.assertIn("Already installed", self.upgrade(app))
+        backups = list(target.parent.parent.glob("skill-fusion-backup-1.0.0-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(files(backups[0] / NAME), app.LEGACY)
+        self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_alternate_upgraded_in_place(self):
+        app, target = self.make_legacy(alternate=True)
+        self.assertIn("Upgraded", self.upgrade(app))
+        self.assertEqual(files(target), files(self.src))
+        self.assertFalse(self.dst.exists())
+
+    def test_do_not_upgrade_customized_legacy(self):
+        app, target = self.make_legacy()
+        (target / "SKILL.md").write_bytes(b"user notes")
+        before = files(self.home)
+        with self.assertRaises(app.InstallError):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+
+    def test_upgrade_refuses_two_active_copies(self):
+        app, target = self.make_legacy()
+        shutil.copytree(target, self.home / ".agents" / "skills" / NAME)
+        before = files(self.home)
+        with self.assertRaisesRegex(app.InstallError, "Two existing"):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+
+    def test_rollback_failed_rename(self):
+        app, target = self.make_legacy()
+        old_rename = Path.rename
+        before = files(self.home)
+
+        def simulate_lock(path, dest):
+            if path.parent.name.startswith(".fusion-stage-"):
+                raise PermissionError("busy")
+            return old_rename(path, dest)
+
+        with patch.object(Path, "rename", simulate_lock), self.assertRaisesRegex(app.InstallError, "restored"):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+        self.assertEqual(files(target), app.LEGACY)
+
+    def test_upgrade_preserves_new_copy_on_race(self):
+        app, target = self.make_legacy()
+        old_rename = Path.rename
+
+        def another_writer(path, dest):
+            result = old_rename(path, dest)
+            if path == target:
+                target.mkdir()
+                (target / "SKILL.md").write_bytes(b"new copy")
+            return result
+
+        with patch.object(Path, "rename", another_writer), self.assertRaisesRegex(app.InstallError, "Previous copy kept"):
+            self.upgrade(app)
+        self.assertEqual((target / "SKILL.md").read_bytes(), b"new copy")
+        backup = next(target.parent.parent.glob("skill-fusion-backup-1.0.0-*"))
+        self.assertEqual(files(backup / NAME), app.LEGACY)
+
+    def test_damaged_new_payload_does_not_move_legacy(self):
+        app, _ = self.make_legacy()
+        before = files(self.home)
+        (self.src / "SKILL.md").write_bytes(b"incomplete")
+        with self.assertRaises(app.InstallError):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
 
     def test_check_only(self):
         self.assertIn("CHECK OK", self.launch("--check"))
@@ -126,6 +222,19 @@ class Installer(unittest.TestCase):
         self.env["CODEX_HOME"] = "relative"
         self.launch(ok=False)
         self.assertFalse((self.pkg / "relative").exists())
+
+    def test_installed_scout_runs_offline(self):
+        self.launch()
+        path = self.base / "示例.json"
+        text = "A local example"
+        data = dict(url="https://github.com/example/example/blob/" + "b"*40 + "/SKILL.md",
+                    revision="b"*40, bytes=len(text), sha256=hashlib.sha256(text.encode()).hexdigest(),
+                    truncated=False, text=text)
+        path.write_text(json.dumps(data), encoding="utf8")
+        out = subprocess.check_output(
+            [sys.executable, "-I", "-B", "-S", self.dst / "scripts/scout.py", "--index", path],
+            cwd=self.base, env=self.env, encoding="utf8", timeout=20)
+        self.assertEqual(json.loads(out)["distinct_bodies"], 1)
 
     def test_installed_cli(self):
         self.launch()

@@ -11,7 +11,8 @@ if /i "%~2"=="--check" set "OPTION=--check"
 if /i "%~1"=="--no-pause" set "SILENT=1"
 if /i "%~2"=="--no-pause" set "SILENT=1"
 set "RESULT=2"
-echo Skill Fusion 1.0.0 for Codex
+echo Skill Fusion 1.1.0 for Codex
+echo Installs or backs up and upgrades an unmodified 1.0.0 copy.
 echo Local install for this user. No administrator rights or downloads required.
 if not exist "%SCRIPT%" goto incomplete
 if not exist "%~dp0skills\skill-fusion\SKILL.md" goto incomplete

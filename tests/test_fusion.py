@@ -51,8 +51,9 @@ class Workflow(unittest.TestCase):
         z=read(t/"results.json")
         z.update(environment="synthetic",comparison="workflow testing only")
         for row in z["runs"]:
-            row.update(mode="session" if row["id"]!="negative" else "review",actual="sample actual "+row["id"],
-                       passed=[True],note="tested")
+            name = row["id"] + ".txt"
+            write(t/"artifacts"/name, "synthetic example for "+row["id"])
+            row.update(mode="session",actual="@artifacts/"+name,passed=[True],note="tested")
         write(t/"results.json",z)
         return z
     def expect_error(self,stage="freeze"):
@@ -196,8 +197,9 @@ class Workflow(unittest.TestCase):
         write(a,"two");self.expect_error("status")
     def test_compare_pair(self):
         v=self.prepare()
-        for r in v["runs"]:r["baseline"]=dict(mode="isolated",actual="test baseline",passed=[False])
-        v["runs"][0]["mode"]="isolated"
+        write(self.t/"artifacts/old.txt", "another answer")
+        v["runs"][0].update(mode="isolated",same_conditions=True,
+            baseline=dict(mode="isolated",actual="@artifacts/old.txt",passed=[False]))
         write(self.t/"results.json",v);r=self.run_stage("finish")
         self.assertEqual(r["pairs"],[dict(id="normal",gain=1,loss=0,checks=1)])
     def test_packaging(self):
@@ -239,6 +241,263 @@ class Workflow(unittest.TestCase):
     def test_real_skill_is_valid(self):
         files=f.read_candidate(SKILL,"skill-fusion")
         self.assertIn("SKILL.md",files);self.assertIn("scripts/scout.py",files)
+
+    def test_no_raw_topic_in_public_plan(self):
+        self.assertNotIn(self.b["topic"], (self.p/"search.md").read_text("utf8"))
+        plan=f.plan(dict(self.b, keywords="release notes | 版本公告"))
+        self.assertNotIn(self.b["topic"],plan)
+        self.assertIn("版本公告",plan)
+        self.assertIn("release notes",plan)
+
+    def test_no_local_path_in_public_terms(self):
+        for x in (r"C:\Private\Work", "/tmp/sample", "someone@example.invalid", "https://example.org/q",
+                  "A\nB", "x"*161, "a|b|c"):
+            with self.subTest(x=x), self.assertRaises(ValueError):
+                f.plan(dict(self.b, keywords=x))
+        self.assertFalse((self.root/"bad-words").exists())
+        with self.assertRaises(ValueError):
+            f.cli(["start","--topic","secret","--root",str(self.root),"--name","bad-words","--keywords","/private"])
+        self.assertFalse((self.root/"bad-words").exists())
+
+    def test_same_x_article_and_xhs_paths(self):
+        for a,b in (("https://x.com/a/article/123","https://twitter.com/a/status/123"),
+                    ("https://www.xiaohongshu.com/search_result/"+"a"*24,
+                     "https://xiaohongshu.com/explore/"+"a"*24)):
+            self.assertEqual(f.label_url(a),f.label_url(b))
+
+    def test_nested_skill_not_bundled(self):
+        self.setup_files()
+        write(self.c/"references/archive/sKiLl.md",self.doc)
+        self.expect_error()
+
+    def test_yaml_without_optional_dependency(self):
+        self.setup_files()
+        with patch.dict(sys.modules, {"yaml":None}):
+            for bad in ('"oops','"foo: bar','false','|','yes','[wrong]','[1,2]','>'):
+                write(self.c/"SKILL.md", self.doc.replace('"测试用例，只做一件事。"',bad))
+                self.expect_error()
+            write(self.c/"SKILL.md", self.doc.replace('"测试用例，只做一件事。"', '"valid: value"'))
+            self.run_stage("freeze")
+
+    def test_packet_only_input_and_task(self):
+        self.cases[0].update(files=["inputs/资料 a.txt"],title="DO NOT LEAK",checks=["hidden answer"])
+        write(self.p/"inputs/资料 a.txt","匿名原始材料")
+        write(self.p/"inputs/extra.txt","unrelated")
+        self.prepare()
+        args=["packet","--case","normal","--project",str(self.p)]
+        got=f.cli(args)
+        self.assertEqual(got,f.cli(args))
+        with zipfile.ZipFile(got["packet"]) as z:
+            self.assertEqual(sorted(z.namelist()),["task/TASK.txt","task/inputs/资料 a.txt"])
+            self.assertEqual(z.read("task/TASK.txt"),b"normal request")
+            self.assertEqual(z.read("task/inputs/资料 a.txt").decode(),"匿名原始材料")
+        write(self.p/"inputs/资料 a.txt","changed")
+        with self.assertRaises(ValueError): f.cli(args)
+
+    def test_packet_avoids_non_input_paths(self):
+        self.cases[0]["files"]=["unshared.md"]
+        self.prepare()
+        with self.assertRaises(ValueError): f.packet(self.p,"normal")
+        with self.assertRaises(ValueError): f.packet(self.p,"../other")
+
+    def test_export_keeps_existing_file(self):
+        self.prepare()
+        target=Path(f.packet(self.p,"normal")["packet"])
+        target.write_bytes(b"custom")
+        with self.assertRaises(ValueError): f.packet(self.p,"normal")
+        self.assertEqual(target.read_bytes(),b"custom")
+
+    def finish_result(self,v):
+        write(self.t/"results.json",v)
+        return self.run_stage("finish")
+
+    def isolated_results(self):
+        v=self.prepare()
+        write(self.t/"artifacts/old.txt","a different outcome")
+        v["runs"][0].update(mode="isolated",same_conditions=True,
+            baseline=dict(mode="isolated",actual="@artifacts/old.txt",passed=[False]))
+        return v
+
+    def test_conflict_from_copied_artifacts(self):
+        v=self.isolated_results()
+        write(self.t/"artifacts/old.txt",(self.t/"artifacts/normal.txt").read_text("utf8"))
+        r=self.finish_result(v)
+        self.assertEqual((r["state"],r["pairs"]),("revise",[]))
+        self.assertNotIn("zip",r)
+
+    def test_pair_equal_scores_and_same_result(self):
+        v=self.isolated_results()
+        v["runs"][0]["baseline"].update(actual="@artifacts/normal.txt",passed=[True])
+        r=self.finish_result(v)
+        self.assertEqual(r["pairs"],[])
+        self.assertEqual(r["state"],"tested")
+        self.assertIn("产物相同",r["unpaired"][0])
+
+    def test_loss_is_reported_not_averaged_away(self):
+        v=self.isolated_results()
+        v["runs"][0]["baseline"]["passed"]=[True]
+        v["runs"][0]["passed"]=[False]
+        r=self.finish_result(v)
+        self.assertEqual((r["pairs"][0]["loss"],r["state"]),(1,"revise"))
+
+    def test_different_conditions_not_a_pair(self):
+        for flag in (False,None,1,"true"):
+            v=self.isolated_results()
+            v["runs"][0]["same_conditions"]=flag
+            self.assertEqual(self.finish_result(v)["pairs"],[])
+
+    def test_legacy_inline_pair_not_evidence(self):
+        v=self.isolated_results()
+        v["runs"][0].update(actual="OK",baseline=dict(mode="isolated",actual="text",passed=[False]))
+        r=self.finish_result(v)
+        self.assertEqual((r["state"],r["pairs"]),("draft",[]))
+
+    def test_static_neighbor_is_not_execution(self):
+        v=self.prepare()
+        v["runs"][2]["mode"]="review"
+        r=self.finish_result(v)
+        self.assertFalse(r["practiced"])
+        self.assertEqual(r["unverified"],["negative"])
+        self.assertEqual(r["state"],"draft")
+
+    def test_script_cannot_prove_core(self):
+        self.cases.append(dict(self.cases[1],id="only-code"))
+        self.ev["decisions"][0]["tests"]=["only-code"]
+        v=self.prepare()
+        v["runs"][-1]["mode"]="script"
+        r=self.finish_result(v)
+        self.assertTrue(r["practiced"])
+        self.assertEqual(r["uncovered"],[1])
+        self.assertEqual(r["state"],"draft")
+
+    def test_explicit_call_not_trigger_test(self):
+        v=self.prepare()
+        v["runs"][0]["selection"]="explicit"
+        r=self.finish_result(v)
+        self.assertEqual(r["selection"],{})
+        self.assertIn("未测隐式触发",Path(r["report"]).read_text("utf8"))
+
+    def test_routing_needs_trace(self):
+        v=self.prepare()
+        v["runs"][0].update(selection="auto")
+        write(self.t/"results.json",v)
+        self.expect_error("finish")
+        v["runs"][0]["trace"]="@artifacts/absent"
+        write(self.t/"results.json",v)
+        self.expect_error("finish")
+
+    def test_unwanted_selection_fails(self):
+        v=self.prepare()
+        v["runs"][2].update(selection="auto",trace="@artifacts/trace.txt")
+        write(self.t/"artifacts/trace.txt","automatic selection")
+        self.assertEqual(self.finish_result(v)["state"],"revise")
+
+    def test_expected_selection_and_trace_integrity(self):
+        v=self.prepare()
+        v["runs"][0].update(selection="auto",trace="@artifacts/trace.txt")
+        v["runs"][2].update(selection="bypass",trace="@artifacts/negative-route.txt")
+        write(self.t/"artifacts/trace.txt","automatic selection")
+        write(self.t/"artifacts/negative-route.txt","no selection")
+        r=self.finish_result(v)
+        self.assertEqual(r["selection"],dict(normal="auto",negative="bypass"))
+        self.assertEqual(r["state"],"tested")
+        write(self.t/"artifacts/trace.txt","edited")
+        self.expect_error("status")
+
+    def test_retained_recent_separate_from_seen(self):
+        self.src[2].update(date=self.today.isoformat(),event="published")
+        self.setup_files()
+        r=self.run_stage("freeze")
+        self.assertEqual(r["recent"],["s1","s3"])
+        self.assertEqual(r["retained_recent"],["s1"])
+        self.assertEqual(r["retained_origins"],1)
+
+
+class MultipleDocuments(unittest.TestCase):
+    def doc(self,repo,text,cut=False):
+        data=text.encode()
+        sha="a"*40
+        return dict(url=f"https://github.com/{repo}/blob/{sha}/SKILL.md",revision=sha,
+                    text=text.removeprefix("\ufeff"),bytes=len(data),truncated=cut,
+                    sha256=hashlib.sha256(data).hexdigest())
+
+    def test_same_body_preserves_both_locations(self):
+        a=self.doc("org/a","---\nname: one\n---\n\nDo it.\n")
+        b=self.doc("org/b","\ufeff---\r\nname: two\r\n---\r\nDo it.\r\n")
+        c=self.doc("org/c","---\nname: three\n---\nDo not do it.\n")
+        r=s.group_documents([a,b,c,a])
+        self.assertEqual((r["documents"],r["distinct_bodies"]),(3,2))
+        self.assertEqual([x["url"] for x in r["groups"][0]["members"]],[a["url"],b["url"]])
+
+    def test_truncated_prefixes_never_merge(self):
+        r=s.group_documents([self.doc("org/a","fragment",True),self.doc("org/b","fragment",True)])
+        self.assertEqual((r["groups"],len(r["uncompared"])),([],2))
+
+    def test_changed_content_rejected(self):
+        item=self.doc("org/a","original")
+        item["text"]="changed"
+        with self.assertRaises(ValueError): s.group_documents([item])
+
+    def test_conflicting_url(self):
+        with self.assertRaises(ValueError):
+            s.group_documents([self.doc("org/a","a"), self.doc("org/a","b")])
+
+    def test_saved_index_stays_offline(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(s,"read_web",side_effect=AssertionError):
+            a=Path(temp)/"first.json"; b=Path(temp)/"second.json"
+            write(a,self.doc("org/a","same"))
+            write(b,dict(documents=[self.doc("org/b","same")],incomplete=True))
+            r=s.saved_index([a,b])
+            self.assertEqual(r["distinct_bodies"],1)
+            self.assertEqual(r["incomplete_batches"],["second.json"])
+            write(b,dict(repos=[dict(repo="org/not-a-doc")]))
+            with self.assertRaises(ValueError): s.saved_index([b])
+
+    def test_bad_repo_and_budget_no_network(self):
+        with patch.object(s,"read_web",side_effect=AssertionError),patch.object(s,"git_head",side_effect=AssertionError):
+            for repos,n in ((["a/b","../xx"],4),(["o/repo","O/Repo"],3),(["o/repo"],13),
+                            (["a/b"],0),(["a/b"+str(i) for i in range(7)],6)):
+                with self.assertRaises(ValueError): s.batch(repos,None,n)
+
+    def test_prefilter_multi(self):
+        tree=[dict(type="blob",mode="100644",path=f"{i:03d}/SKILL.md") for i in range(250)]
+        with patch.object(s,"api",return_value=dict(tree=tree)):
+            r=s.listing("o/r","a"*40,"245|249")
+            self.assertEqual(r["paths"],["245/SKILL.md","249/SKILL.md"])
+
+    def listing(self,repo,match):
+        if repo=="o/missing": raise ValueError("unknown")
+        return dict(paths=["a/SKILL.md","b/SKILL.md","README.md"],mode="tree",revision="a"*40,incomplete=False)
+
+    def test_round_robin_pinned(self):
+        calls=[]
+        def doc(repo,path,revision):
+            calls.append((repo,path,revision))
+            return self.doc(repo,"same")
+        with patch.object(s,"listing",side_effect=self.listing),patch.object(s,"document",side_effect=doc):
+            r=s.batch(["o/first","o/second"],"a|b",2)
+        self.assertEqual(calls,[(k,"a/SKILL.md","a"*40) for k in ("o/first","o/second")])
+        self.assertTrue(r["incomplete"])
+        self.assertEqual(r["index"]["distinct_bodies"],1)
+        self.assertEqual([r["sampled"] for r in r["coverage"]],[1,1])
+
+    def test_partial_result_on_unavailable(self):
+        def doc(repo,path,revision):
+            if repo=="o/down": raise OSError("gone")
+            return self.doc(repo,"valid")
+        with patch.object(s,"listing",side_effect=self.listing),patch.object(s,"document",side_effect=doc):
+            r=s.batch(["o/missing","o/down","o/ok"],None,2)
+        self.assertTrue(r["incomplete"])
+        self.assertEqual([r["repo"] for r in r["failures"]],["o/missing","o/down"])
+        self.assertEqual((r["attempts"],len(r["documents"])),(2,1))
+
+    def test_zero_matches_reported(self):
+        row=dict(paths=["README.md"],mode="tree",revision="a"*40,incomplete=False)
+        with patch.object(s,"listing",return_value=row),patch.object(s,"document",side_effect=AssertionError):
+            r=s.batch(["o/no"],"README",1)
+        self.assertEqual(r["attempts"],0)
+        self.assertTrue(r["incomplete"])
+
 
 class PublicDocuments(unittest.TestCase):
     def test_tree(self):

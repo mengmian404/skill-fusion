@@ -15,7 +15,7 @@ import tempfile
 from urllib.parse import quote, urlsplit, urlunsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
 RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}
@@ -108,12 +108,19 @@ def plan(b):
     anchor = date.fromisoformat(b["started"][:10])
     start = anchor - timedelta(days=b["days"] - 1)
     back = anchor - timedelta(days=max(b["days"], 90) - 1)
-    key, alt = b["topic"], b["keywords"] or b["topic"]
-    return f"""# {key}
+    # Deliberately no fallback to the brief or its project name, even in local search drafts.
+    words = b.get("keywords", "").strip()
+    need(len(words) <= 160 and not re.search(r"[\x00-\x1f\\/@\x60]|://|[a-zA-Z]:\\", words),
+         "use short public search terms, not paths, URLs or addresses")
+    terms = [s.strip() for s in words.split("|") if s.strip()]
+    need(len(terms) <= 2, "use public keywords, optionally English | 中文")
+    alt = terms[0] if terms else "〔公开任务词〕"
+    key = terms[-1] if terms else "〔公开中文词〕"
+    return f"""# 公开检索草案
 
 建项 {b['started']}。近期按本地自然日 {start} 至 {anchor}，扩展检索起于 {back}。原始做法不限年代。若用户另有精确时段，按用户要求，记下时区。续跑时沿用原时间，查新用新轮次。
 
-以下是待改写的检索式，不是已查记录。仅用可公开的术语查询。用户原文、项目名、私有数据和本地路径不能直接发到外部。
+程序没有联网。由执行者用公开的领域、动作和产物替换占位词，核实中英文叫法。先搜作品和原始文件，再搜失败情形与替代方案。不要发送整段需求、私有资料或内部标识。
 
 - 找技能 `site:github.com "{alt}" "SKILL.md"`。找实际用例 `"{alt}" workflow case study before after`。
 - 找近期改动 `"{alt}" changelog after:{start - timedelta(days=1)}`。查文件的改动或发行记录。
@@ -185,11 +192,12 @@ def start(a):
             prior = None
     b = dict(schema=1, version=VERSION, name=a.name, topic=topic, keywords=a.keywords, target=a.target,
              days=a.days, started=now(), previous=prev.name if prev else None, refresh_reason=reason, prior=prior)
+    search_plan = plan(b)
     p.mkdir()
     (p / "candidate" / a.name).mkdir(parents=True)
     (p / "trials").mkdir()
     write(p / "brief.json", b)
-    write(p / "search.md", plan(b))
+    write(p / "search.md", search_plan)
     write(p / "evidence.json", dict(search=[], sources=[], decisions=[], gaps=[]))
     write(p / "cases.json", [])
     return status(p)
@@ -227,8 +235,10 @@ def label_url(s):
     host = u.netloc.lower().removeprefix("www.")
     host = "x.com" if host in {"twitter.com", "mobile.twitter.com"} else host
     path = u.path.rstrip("/")
-    if host == "x.com" and (m := re.search(r"/status/(\d+)", path)):
+    if host == "x.com" and (m := re.search(r"/(?:status|article)/(\d+)", path)):
         path = "/status/" + m[1]
+    if host == "xiaohongshu.com" and (m := re.search(r"/(?:explore|search_result)/([a-f0-9]{24})$", path, re.I)):
+        return "https://xiaohongshu.com/explore/" + m[1].lower()
     query = "&".join(k for k in u.query.split("&") if not re.match(r"(utm_\w+|s|t|ref|fbclid|gclid)=", k))
     return urlunsplit(("https", host, path, query, ""))
 
@@ -293,7 +303,9 @@ def review(b, evidence, cases):
         warnings.append("外部原始出处不足两组，不能据此声称业内共识。")
     if not any(x["route"] in {"drop", "probe"} for x in e["decisions"]):
         warnings.append("未记录舍弃或待验证项，请检查有无重复、冲突或冗余。")
-    return dict(origins=len(origins), recent=recent, warnings=warnings,
+    retained = {sources[k]["origin"].strip().casefold() for k in adopted if sources[k]["kind"] != "local"}
+    return dict(origins=len(origins), recent=recent, warnings=warnings, retained_origins=len(retained),
+                retained_recent=[k for k in recent if k in adopted],
                 anchored="practice" in kinds, local_basis="local" in kinds)
 
 
@@ -315,8 +327,10 @@ def read_candidate(folder, name):
                 f"unexpected file in candidate: {rel}")
             need(rel == "SKILL.md" or rel.split("/")[0] in {"scripts", "references", "assets", "agents"},
                  f"keep only the skill in candidate, move {rel} outside it")
+            need(rel == "SKILL.md" or file.casefold() != "skill.md", f"nested skill entry: {rel}")
             if file in dirs:
                 continue
+            need("/" in rel or rel == "SKILL.md", f"resource must be in a subdirectory: {rel}")
             need(p.is_file() and p.stat().st_nlink == 1, f"expected a regular file: {rel}")
             size += p.stat().st_size
             need(size <= 48 * 1024 * 1024 and len(files) < 1024, "keep large datasets and downloads outside the skill")
@@ -338,12 +352,23 @@ def read_candidate(folder, name):
     desc = props["description"]
     need(props["name"] == name and 1 <= len(desc.strip()) <= 1024 and desc not in {">", "|"} and not set("<>") & set(desc),
          "verify skill name and description")
+    raw_desc = re.search(r"^description:[ \t]*(.*)$", head, re.M)[1].strip()
+    if raw_desc.startswith(("'", '"')):
+        need(len(raw_desc) >= 2 and raw_desc[-1] == raw_desc[0], "unclosed description quotes")
+    else:
+        need(raw_desc.casefold() not in {"true", "false", "yes", "no", "null", "on", "off", "~"}
+             and not re.match(r"^(?:[\[\]{}#&*!|>@%]|-(?:\s|$))", raw_desc),
+             "write a text description, quoting YAML special values")
     try:
         import yaml
     except ImportError:
-        need(not re.search(r"(?m)^description:[ \t]*[^\"'\n].*:[ \t]", head), "quote description containing a colon")
+        if not raw_desc.startswith(("'", '"')):
+            need(not re.search(r":(?:[ \t]|$)", raw_desc), "quote description containing a colon")
     else:
-        parsed = yaml.safe_load(head)
+        try:
+            parsed = yaml.safe_load(head)
+        except yaml.YAMLError as e:
+            raise ValueError("invalid SKILL.md frontmatter") from e
         need(isinstance(parsed, dict) and parsed.get("name") == name and string(parsed.get("description")), "invalid YAML values")
     need(not re.search(r"(?im)^\s*\[TODO[:\]]", text), "replace scaffold placeholders")
     for rel, data in files.items():
@@ -445,6 +470,36 @@ def freeze(p):
                 results=str(target / "results.json"), **warnings)
 
 
+def packet(p, case_id):
+    """Make a portable question, without either skill, the evaluation rubric or past answers."""
+    inputs, _, _ = data(p)
+    t = current(p)
+    need(t, "freeze before exporting a task")
+    verify(t, inputs)
+    cases = indexed(inputs["cases"], "case")
+    need(case_id in cases, "select a frozen case ID")
+    case = cases[case_id]
+    payload = {"TASK.txt": case["prompt"].encode("utf8")}
+    total = 0
+    for rel in case.get("files", []):
+        need(rel.startswith("inputs/"), "packet exports only registered files in inputs/")
+        src = inside(p, rel)
+        total += src.stat().st_size
+        need(total <= 48 * 1024 * 1024 and len(payload) < 1024, "packet too large; use verified originals directly")
+        content = src.read_bytes()
+        need(sha(content) == inputs["materials"][rel], "input changed while exporting")
+        payload[rel] = content
+    need(len({k.casefold() for k in payload}) == len(payload), "case-insensitive packet collision")
+    blob = pack(payload, "task")
+    dest = inside(t, "packets/" + case_id + ".zip")
+    if dest.exists():
+        need(file_hash(dest) == sha(blob), "existing packet differs; inspect before proceeding")
+    else:
+        write(dest, blob)
+    return dict(packet=str(dest), sha256=sha(blob), files=len(payload),
+                scope="Local only. Check task and input contents for hints or private data. Provide the skill separately.")
+
+
 def status(p):
     b = brief(p)
     e = load(inside(p, "evidence.json"))
@@ -502,32 +557,82 @@ def measure(t, run, c, artifacts):
     return mode, passed
 
 
+def pair_issue(r, baseline, artifacts):
+    if r["mode"] != "isolated" or baseline["mode"] != "isolated":
+        return "两边未都独立执行"
+    if not (r["actual"].startswith("@") and baseline["actual"].startswith("@")):
+        return "未留两份可回读产物"
+    if artifacts[r["actual"][1:]] == artifacts[baseline["actual"][1:]]:
+        if r["passed"] != baseline["passed"]:
+            return "两边产物内容相同但判分冲突，须复查依据"
+        return "产物相同，不据此断言独立增益"
+    if r.get("same_conditions") is not True:
+        return "未明确核对两边题面、环境、工具、预算和判据"
+    return None
+
+
 def evaluate(t, inputs, res):
     fields(res, "environment", "comparison")
     ids, failures, paired, artifacts = indexed(res["runs"], "run"), [], [], {}
     live, skipped, checked = set(), [], []
+    execution, limited, excluded, routing = set(), [], [], {}
     need(set(ids) == {c["id"] for c in inputs["cases"]}, "each frozen case needs exactly one record, including skips")
     for c in inputs["cases"]:
-        r = ids[c["id"]]
+        key = c["id"]
+        r = ids[key]
         fields(r, "note")
         mode, values = measure(t, r, c, artifacts)
-        if mode in {"isolated", "session"}:
+        saved = r["actual"].startswith("@")
+        if mode in {"isolated", "session"} and saved:
             live.add(c["kind"])
-        if mode == "skip":
-            skipped.append(c["id"])
+            execution.add(key)
+        elif mode == "script" and saved:
+            execution.add(key)
+        elif mode == "skip":
+            skipped.append(key)
+        else:
+            limited.append(key)
         for i, v in enumerate(values):
             if not v:
-                failures.append(c["id"] + " / " + c["checks"][i])
-        if r.get("baseline") is not None:
-            other, base = measure(t, r["baseline"], c, artifacts)
-            if mode == other == "isolated":
-                need(not (r["actual"].startswith("@") and r["actual"] == r["baseline"]["actual"]),
-                     "do not reuse the same artifact as both runs")
-                paired.append(dict(id=c["id"], gain=sum(a and not b for a, b in zip(values, base)),
-                                   loss=sum(b and not a for a, b in zip(values, base)), checks=len(values)))
+                failures.append(key + " / " + c["checks"][i])
+        # Only an observed routing record, separate from a quality verdict, can support this claim.
+        selection = r.get("selection", "unknown")
+        need(selection in {"explicit", "auto", "bypass", "unknown"}, "unknown selection")
+        if selection in {"auto", "bypass"}:
+            trace = r.get("trace", "")
+            need(key in execution and mode != "script" and isinstance(trace, str) and trace.startswith("@artifacts/"),
+                 f"{key}: observed routing needs execution and a trace file")
+            rel = trace[1:]
+            file = inside(t, rel)
+            need(file.is_file() and file.stat().st_size, f"missing selection trace {rel}")
+            artifacts[rel] = file_hash(file)
+            routing[key] = selection
+            if (selection == "auto") == (c["kind"] == "negative"):
+                failures.append(key + " / 客户端选择与预期不符")
+        baseline = r.get("baseline")
+        if baseline is not None:
+            _, scores = measure(t, baseline, c, artifacts)
+            issue = pair_issue(r, baseline, artifacts)
+            if issue:
+                excluded.append(key + " / " + issue)
+                if (mode == baseline["mode"] == "isolated" and saved and baseline["actual"].startswith("@")
+                        and artifacts[r["actual"][1:]] == artifacts[baseline["actual"][1:]] and values != scores):
+                    failures.append(key + " / " + issue)
+            else:
+                paired.append(dict(id=key, gain=sum(a and not b for a, b in zip(values, scores)),
+                                   loss=sum(b and not a for a, b in zip(values, scores)), checks=len(values)))
         checked.append((c, r))
-    return dict(pairs=paired, failures=failures, skipped=skipped,
-                practiced={"normal", "edge"} <= live), artifacts, checked
+    uncovered = []
+    for n, d in enumerate(inputs["evidence"]["decisions"], 1):
+        if d["route"] not in {"core", "script", "reference"}:
+            continue
+        covered = [k for k in d["tests"] if k in execution and
+                   (d["route"] == "script" or ids[k]["mode"] != "script")]
+        if not covered:
+            uncovered.append(n)
+    return dict(pairs=paired, failures=failures, skipped=skipped, unverified=limited,
+                unpaired=excluded, selection=routing, uncovered=uncovered,
+                practiced={"normal", "edge", "negative"} <= live), artifacts, checked
 
 
 def md(value):
@@ -539,7 +644,9 @@ def describe(inputs, res, counts, stats, checked, state, archive):
     label = {"revise": "有失败项，先修复", "draft": "草稿，证据或实测有限", "tested": "本轮抽样通过"}[state]
     lines = ["# " + md(b["topic"]), "", f"**{label}**　{b['name']}　{now()}",
              "", f"本轮记录 {len(e['sources'])} 条材料，按记录归并为 {counts['origins']} 组外部非线索来源。"
-             f"在近 {b['days']} 个自然日有可定位日期的条目为 {', '.join(counts['recent']) or '无'}。日期对应下表所列事件。",
+             f"保留做法引用其中 {counts['retained_origins']} 组。"
+             f"近 {b['days']} 天有明确日期的条目为 {', '.join(counts['recent']) or '无'}，"
+             f"其中用于保留做法的有 {', '.join(counts['retained_recent']) or '无'}。日期指下表所列事件，不代表方法首创时间。",
              "", "## 取舍", "", "|去向|动作及适用条件|材料|理由|测试|", "|---|---|---|---|---|"]
     for d in e["decisions"]:
         lines.append(f"|{ROUTES[d['route']]}|{md(d['rule'])}|{md(', '.join(d['from']))}|{md(d['why'])}|{md(', '.join(d.get('tests', [])))}|")
@@ -567,7 +674,7 @@ def describe(inputs, res, counts, stats, checked, state, archive):
     if not stats["pairs"]:
         lines.append("本轮无成对的独立执行记录。不能据此认定技能优于裸模型或旧版。")
     else:
-        lines.append("按提交的独立执行记录逐项比较。是否同条件需核对原始输入。小样本不代表总体效果。")
+        lines.append("按执行者确认同条件且有不同产物的独立记录逐项比较。文件摘要不能证明独立性，小样本不代表总体效果。")
         for v in stats["pairs"]:
             lines.append(f"- {v['id']} 共 {v['checks']} 项，新增通过 {v['gain']} 项，退步 {v['loss']} 项。")
     for c, r in checked:
@@ -584,12 +691,24 @@ def describe(inputs, res, counts, stats, checked, state, archive):
                 for i, v in enumerate(x["passed"]):
                     lines.append(f"  - {'通过' if v else '失败'}　{md(c['checks'][i])}")
         lines.append("- " + md(r["note"]))
+        if c["id"] in stats["selection"]:
+            outcome = "选中" if r["selection"] == "auto" else "未选中"
+            lines.append(f"- 客户端{outcome}，见[选择记录]({quote(r['trace'][1:])})。")
+        elif r.get("selection") == "explicit":
+            lines.append("- 显式点名调用，仅核验执行。")
     lines.extend(["", "## 未解决项与范围", ""])
     lines.extend("- " + md(w) for w in counts["warnings"] + e["gaps"] + stats["failures"])
     if stats["skipped"]:
         lines.append("- 未测 " + ", ".join(stats["skipped"]))
+    lines.extend("- 未做成对统计 " + md(w) for w in stats["unpaired"])
+    if stats["unverified"]:
+        lines.append("- 仅静态判断或缺文件产物 " + ", ".join(stats["unverified"]))
+    if stats["uncovered"]:
+        lines.append("- 暂无执行记录支持的取舍表行号 " + ", ".join(map(str, stats["uncovered"])))
     if not stats["practiced"]:
-        lines.append("- 常规与边界情形尚未都做过完整执行。")
+        lines.append("- 常规、边界、相邻请求尚未都执行并保存产物。")
+    if not stats["selection"]:
+        lines.append("- 没有客户端自动选择记录，未测隐式触发。")
     lines.extend(["", "程序检查文件、关联与记录完整性。原文理解、同源判断和测试判定由本次执行者负责。静态判断无法证明客户端的实际触发率。", ""])
     if archive:
         lines.extend([f"[本地压缩包]({archive['file']})（仅包含技能）", "", f"SHA-256  {archive['sha256']}", ""])
@@ -618,8 +737,9 @@ def finish(p):
         return status(p)
     res = load(inside(t, "results.json"))
     stats, digests, checked = evaluate(t, inputs, res)
-    state = ("revise" if stats["failures"] else "draft" if stats["skipped"] or not counts["anchored"]
-             or not stats["practiced"] else "tested")
+    incomplete = (stats["skipped"] or stats["unverified"] or stats["uncovered"]
+                  or not counts["anchored"] or not stats["practiced"])
+    state = "revise" if stats["failures"] else "draft" if incomplete else "tested"
     name = inputs["brief"]["name"]
     result = dict(state=state, action="repair" if state == "revise" else "inspect" if state == "draft" else "deliver",
                   report=str(t / "REPORT.md"), **stats)
@@ -647,17 +767,23 @@ def cli(argv=None):
     group = init.add_mutually_exclusive_group(required=True)
     group.add_argument("--topic")
     group.add_argument("--topic-file")
-    init.add_argument("--keywords", default="", help="English or alternate public task keywords")
+    init.add_argument("--keywords", default="", help="public terms only, optionally English | 中文. Never defaults to the topic")
     init.add_argument("--root", help="custom workspace for this skill")
     init.add_argument("--days", type=int, default=14, help="recent local calendar days including today")
     init.add_argument("--target", help="confirmed target environment or model label, if known")
     init.add_argument("--refresh", action="store_true", help="start a fresh sibling revision, retaining old evidence")
     for cmd in ("status", "freeze", "finish"):
         cmds.add_parser(cmd).add_argument("--project", required=True)
+    export = cmds.add_parser("packet", help="create a local ZIP of a frozen task without checks or answers")
+    export.add_argument("--project", required=True)
+    export.add_argument("--case", required=True)
     opts = parser.parse_args(argv)
     if opts.command == "start":
         return start(opts)
-    return {"status": status, "freeze": freeze, "finish": finish}[opts.command](Path(opts.project).resolve())
+    project = Path(opts.project).resolve()
+    if opts.command == "packet":
+        return packet(project, opts.case)
+    return {"status": status, "freeze": freeze, "finish": finish}[opts.command](project)
 
 
 if __name__ == "__main__":
