@@ -26,7 +26,7 @@ $p = $state.project
 $state
 ~~~
 
-示例中 `$skillDir` 是本技能所在目录，`$python` 是可用解释器。用实际任务替换示例。复杂原文保存在本地 UTF-8 文本，用 `--topic-file 路径`，不要拼进代码。主题只供本地项目使用。另提炼适合公开的短语，如 `--keywords 'release notes | 版本公告'`。不提供时草案留占位词，执行者自行改写。即使已脱敏也要先审阅再查。可写 `--root 路径`、`--days 天数`。新项目默认放在当前目录的 outputs/Skill-Fusion/runs/，不会自动安装。续做时也检查旧路径 outputs/Skill-Factory/runs/ 和 outputs/Skill-Foundry/runs/。已知项目时优先用原路径，保留全部历史记录。知道目标环境时可加 `--target` 和实际标签。相同题目在同一天复用上次项目。已完成或交付草稿后用 start 重新发起，若建项日不同或提供的目标标签变化，就另建相邻目录，保留旧项目。`--refresh` 可显式开启新一轮。续做一律用 status，避免重复开题。换版时用上轮快照和相同用例进行当次环境下的对照。程序只比较文件和题面，不复用旧成绩。
+示例中 `$skillDir` 是本技能所在目录，`$python` 是可用解释器。用实际任务替换示例。复杂原文保存在本地 UTF-8 文本，用 `--topic-file 路径`，不要拼进代码。主题只供本地项目使用。另提炼适合公开的短语，如 `--keywords 'release notes | 版本公告'`。不提供时草案留占位词，执行者自行改写。即使已脱敏也要先审阅再查。可写 `--root 路径`、`--days 天数`。新项目默认放在当前目录的 outputs/Skill-RSI/runs/，不会自动安装。续做时也检查旧路径 outputs/Skill-Fusion/runs/、outputs/Skill-Factory/runs/ 和 outputs/Skill-Foundry/runs/。已知项目时优先用原路径，保留全部历史记录。知道目标环境时可加 `--target` 和实际标签。相同题目在同一天复用上次项目。已完成或交付草稿后用 start 重新发起，若建项日不同或提供的目标标签变化，就另建相邻目录，保留旧项目。`--refresh` 可显式开启新一轮。续做一律用 status，避免重复开题。换版时用上轮快照和相同用例进行当次环境下的对照。程序只比较文件和题面，不复用旧成绩。
 
 - `CLI status --project 项目路径` 随时读断点。research 查证，design 做取舍与题目，build 写技能，freeze 锁定，test 试用，repair 修复，inspect 补缺，deliver 交付。文件有误时先读错误提示，修正真实问题。已有结果变动后重测。
 - 进入试用阶段后，`progress.total` 为总题数，`recorded` 是已填基本记录的题数，包括明确跳过的题目。`executed` 只数实际会话执行且有可读产物的记录，不代表答对。`pending` 列出缺字段或缺产物的题号。继续时先补空缺，再复核已写记录和判据。不要把填完当作验收通过。

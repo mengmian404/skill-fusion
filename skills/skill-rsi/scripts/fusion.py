@@ -1,4 +1,4 @@
-"""Local workspace, provenance, snapshots and test evidence for Skill Fusion. Python 3.10+."""
+"""Local workspace, provenance, snapshots and test evidence for Skill RSI. Python 3.10+."""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +16,7 @@ import time
 from urllib.parse import quote, urlsplit, urlunsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
 RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}
@@ -155,7 +155,7 @@ def start(a):
     need(1 <= a.days <= 3650, "days must be in 1..3650")
     topic = (a.topic if a.topic is not None else Path(a.topic_file).read_text("utf-8-sig")).strip()
     need(topic, "topic is empty")
-    root = Path(a.root or "outputs/Skill-Fusion/runs").resolve()
+    root = Path(a.root or "outputs/Skill-RSI/runs").resolve()
     # Continue existing pre-rename projects without moving their evidence or changing explicit roots.
     if a.root is None and not (root / a.name).exists():
         for prior_root in ("Skill-Factory", "Skill-Foundry"):
@@ -206,7 +206,7 @@ def start(a):
 
 def brief(p):
     b = load(inside(p, "brief.json"))
-    need(isinstance(b, dict) and b.get("schema") == 1, "not a Skill Fusion project")
+    need(isinstance(b, dict) and b.get("schema") == 1, "not a Skill RSI project")
     check_name(b["name"])
     return b
 
@@ -521,7 +521,7 @@ def packet(p, case_id):
 def projects(root=None):
     """List local briefs without opening trial files or choosing between revisions."""
     roots = ([Path(root).expanduser()] if root else
-             [Path("outputs") / name / "runs" for name in ("Skill-Fusion", "Skill-Factory", "Skill-Foundry")])
+             [Path("outputs") / name / "runs" for name in ("Skill-RSI", "Skill-Fusion", "Skill-Factory", "Skill-Foundry")])
     rows, skipped = [], []
     for base in roots:
         if not base.exists():

@@ -1,8 +1,8 @@
 # 换个新对话，试试这个核稿技能
 
-[返回万技归一](../README.md) · [English overview](../README.en.md) · [v1.1.0 实测记录](validation.md)
+[返回 Skill RSI](../README.md) · [English overview](../README.en.md) · [v1.1.0 实测记录](validation.md)
 
-下面是万技归一生成的 `audit-rate-copy`。它会检查简报里的百分比、百分点、同比和环比，并给编辑一句可以直接替换的文案。**试这个样例只需要一份文件，无需安装万技归一。**
+下面是本项目在 v1.1.0 时生成的 `audit-rate-copy`。它会检查简报里的百分比、百分点、同比和环比，并给编辑一句可以直接替换的文案。**试这个样例只需要一份文件，无需安装 Skill RSI。**
 
 > **English** · Save the first block as `SKILL.md` in an empty folder. Start a fresh agent session there and send the second block. For chat-only tools, paste both blocks into a fresh chat. The original example is in Chinese. Expand the answer only after the trial.
 
@@ -74,4 +74,4 @@ description: "核查中文简报、图注或新闻稿中的百分比、百分点
 保留了核对口径、分母和合计的步骤。没有要求每次核稿都打开表格工具、画图或寻找竞品基准。
 
 
-[自己做一个新技能](../README.md#快速上手) · [反馈一道新题](https://github.com/mengmian404/skill-fusion/issues/new)
+[自己做一个新技能](../README.md#快速上手) · [反馈一道新题](https://github.com/mengmian404/skill-rsi/issues/new)

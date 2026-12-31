@@ -1,4 +1,4 @@
-# 万技归一如何改自己
+# Skill RSI 如何改进自己
 
 2026 年 12 月 29 日，先用 v1.0.0 建项、保留原版和选题，写好检查项后再动代码。把查到的经验放到三个问题上。哪些作者真的做过，哪一步容易误判，换一批材料后还能否用？[实测记录](validation.md)列出旧版、新版和持平的结果。
 
@@ -6,9 +6,9 @@
 
 ## 怎样找到值得借鉴的做法
 
-- [GBSOSS 的 skill-from-masters](https://github.com/GBSOSS/skill-from-masters/blob/dd4d1cd393652d8299ee8c641c254951a2e51561/skill-from-masters/SKILL.md) 从实践者和反例出发。[Vercel Labs 的 find-skills](https://github.com/vercel-labs/skills/blob/69d73634c66af94d1a381dac31bc01a2908834da/skills/find-skills/SKILL.md) 把问题拆成领域、动作和候选来源。万技归一也先查有实际交付物的作者。榜单和转发可以发现人选，采用前要打开原文、样例或执行记录。
+- [GBSOSS 的 skill-from-masters](https://github.com/GBSOSS/skill-from-masters/blob/dd4d1cd393652d8299ee8c641c254951a2e51561/skill-from-masters/SKILL.md) 从实践者和反例出发。[Vercel Labs 的 find-skills](https://github.com/vercel-labs/skills/blob/69d73634c66af94d1a381dac31bc01a2908834da/skills/find-skills/SKILL.md) 把问题拆成领域、动作和候选来源。Skill RSI 也先查有实际交付物的作者。榜单和转发可以发现人选，采用前要打开原文、样例或执行记录。
 - [Fahd Seddik 的 Skill Constellations 预印本](https://arxiv.org/abs/2610.11169) 追踪了技能在仓库间的复制。由此给工具增加两层检查。先按固定链接去重，再对完整正文归组。作者归属、翻译关系、实际使用者和配套脚本仍要单独查，不能从哈希推断。这里只比较公开文本。
-- [Matt Pocock 的 writing-for-agents](https://github.com/mattpocock/skills/blob/321658273cb1d20b76026717d027d505790106d4/skills/productivity/writing-for-agents/SKILL.md) 讨论步骤和参考资料该分别放在哪里。[SGLang 在 12 月 26 日合并的改动](https://github.com/sgl-project/sglang/pull/61722) 同时精简入口、合并重叠内容、拆出参考文件。[固定版本示例](https://github.com/sgl-project/sglang/blob/36884cc0771b664215456af3f134fa96563f078e/.agents/skills/llm-torch-profiler-analysis/SKILL.md) 展示了怎样按条件转去查资料。万技归一把常用动作放在入口，把命令、表格和分歧处理分别放在三个参考页。
+- [Matt Pocock 的 writing-for-agents](https://github.com/mattpocock/skills/blob/321658273cb1d20b76026717d027d505790106d4/skills/productivity/writing-for-agents/SKILL.md) 讨论步骤和参考资料该分别放在哪里。[SGLang 在 12 月 26 日合并的改动](https://github.com/sgl-project/sglang/pull/61722) 同时精简入口、合并重叠内容、拆出参考文件。[固定版本示例](https://github.com/sgl-project/sglang/blob/36884cc0771b664215456af3f134fa96563f078e/.agents/skills/llm-torch-profiler-analysis/SKILL.md) 展示了怎样按条件转去查资料。Skill RSI 把常用动作放在入口，把命令、表格和分歧处理分别放在三个参考页。
 
 ## 什么值得写进技能
 

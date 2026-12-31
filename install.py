@@ -1,4 +1,4 @@
-"""Install the bundled Skill Fusion files locally. No network calls or extra packages."""
+"""Install the bundled Skill RSI files locally. No network calls or extra packages."""
 import argparse
 import hashlib
 import os
@@ -7,11 +7,22 @@ import stat
 import sys
 import tempfile
 
-NAME = "skill-fusion"
-VERSION = "1.4.0"
+NAME = "skill-rsi"
+FORMER_NAME = "skill-fusion"
+VERSION = "1.5.0"
 SOURCE = Path(__file__).resolve().parent / "skills" / NAME
 # Hashes of the 7 files in the tested skill, for detecting bad copies and partial downloads.
 FILES = {
+    "agents/openai.yaml": "553f4a3711435179d16b82f28b7c34acb8abf3e1ca0a29f0eb187827ed3a8f2f",
+    "references/fit.md": "f35a01747a2c269a3c7f83cb41ca482e5f1409658aef714ccf42a42e479959fb",
+    "references/run.md": "9f689bf28e2b2143f3a7d3fd148d6bd540943ba4f4446946a3d9e27d2f8ed205",
+    "references/search.md": "0209c80624642b2ef4991defbf811fc87769beff651b57d3b1ff4c40b638fe90",
+    "scripts/fusion.py": "211a253ed2a60415309e1c71c155db61b17ae07b2c909b1db8e9cf7458cb1495",
+    "scripts/scout.py": "9a62b5894126c3eeaaf60377b92496726db791f2ba575494f0a0be070630ce7d",
+    "SKILL.md": "d153e0260a504a4439150d792c2b2f24c6f5784b02b8b86478d22ff9d0450a64"
+}
+# Known Skill Fusion releases. Always compare the complete file set before migration.
+V140 = {
     "agents/openai.yaml": "57c37294adaa4c2276bc5e13db2d9c8a3ada62c4ba94d9ee493b27bd0eea4ff7",
     "references/fit.md": "f35a01747a2c269a3c7f83cb41ca482e5f1409658aef714ccf42a42e479959fb",
     "references/run.md": "643ff4e0dea5d2c2b42727148800901caa77e23f78bd78f6aee494e58652ca78",
@@ -122,7 +133,7 @@ def locations(agent="auto", skills_dir=None):
     home = Path.home()
     if skills_dir is not None:
         base = Path(skills_dir).expanduser()
-        if not base.is_absolute() or base.name.casefold() in (NAME, "sf-new", "sf-upgrade"):
+        if not base.is_absolute() or base.name.casefold() in (NAME, FORMER_NAME, *OLD_ENTRIES, "rsi-new", "rsi-upgrade"):
             raise InstallError("--skills-dir must be an absolute parent directory, not the skill itself.")
         target = base / NAME
         return target, target
@@ -141,13 +152,14 @@ def locations(agent="auto", skills_dir=None):
 
 
 def known_releases():
-    return {"1.3.1": V131, "1.3.0": V130, "1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
+    return {"1.4.0": V140, "1.3.1": V131, "1.3.0": V130, "1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
 
 
 def installed(target, alternate):
     candidates = [target]
     if target.resolve() != alternate.resolve():
         candidates.append(alternate)
+    candidates += [d.with_name(FORMER_NAME) for d in candidates]
     present = [d for d in candidates if exists(d)]
     if len(present) > 1:
         raise InstallError("Two existing installations found. Keep one active copy. No files changed.")
@@ -156,6 +168,8 @@ def installed(target, alternate):
     folder = present[0]
     try:
         validate(folder, existing=True)
+        if folder.name == FORMER_NAME:
+            raise InstallError("Unexpected directory name for the current version")
         return folder, VERSION
     except (OSError, InstallError) as problem:
         for version, manifest in known_releases().items():
@@ -168,16 +182,16 @@ def installed(target, alternate):
                            "Compare it with the release before replacing it. See README.md.") from problem
 
 
-def activate(staged, dest, prior):
+def activate(staged, dest, current, prior):
     """Keep the original directory as a recoverable backup outside the discovery root."""
     backup = None
     if exists(dest.parent) and linked(dest.parent):
         raise InstallError("Linked skills folder. No files changed.")
     if prior:
-        validate(dest, existing=True, expected=known_releases()[prior])
-        parent = Path(tempfile.mkdtemp(prefix=f"skill-fusion-backup-{prior}-", dir=dest.parent.parent))
-        backup = parent / NAME
-        dest.rename(backup)
+        validate(current, existing=True, expected=known_releases()[prior])
+        parent = Path(tempfile.mkdtemp(prefix=f"skill-rsi-backup-{prior}-", dir=dest.parent.parent))
+        backup = parent / current.name
+        current.rename(backup)
     try:
         if backup:
             validate(backup, existing=True, expected=known_releases()[prior])
@@ -186,9 +200,9 @@ def activate(staged, dest, prior):
         staged.rename(dest)
     except (OSError, InstallError) as problem:
         if backup:
-            if not exists(dest):
+            if not exists(current):
                 try:
-                    backup.rename(dest)
+                    backup.rename(current)
                 except OSError as restore_error:
                     raise InstallError(f"Restore the previous copy from {backup}") from restore_error
                 raise InstallError("Update stopped. Previous copy restored.") from problem
@@ -218,6 +232,19 @@ OLD_ENTRIES = {
 }
 
 
+# v1.4.0 bundled each command with the portable scripts and its own metadata.
+V140_COMMANDS = {
+    "sf-new": {**V140,
+        "agents/openai.yaml": "6f5d3ff213fdd8763c460fc9126aace0ba54468c92b3961eed70c50dc7e4ae12",
+        "SKILL.md": "8061c54d8005a462e22f3862b9bcd619cb789d4491acadab24905784ebbe52f1",
+    },
+    "sf-upgrade": {**V140,
+        "agents/openai.yaml": "fae690cd37d93cff4a33e67dd9e656c7dc9a58ab2980cd49559729c8dfe89894",
+        "SKILL.md": "de55ab0e280b4943a57635be1d875ad1b4ebb9f0ce729912cef1e576af068c26",
+    },
+}
+
+
 def shortcut_files(verb):
     label, action, summary = SHORTCUTS[verb]
     files = {rel: (SOURCE / rel).read_bytes() for rel in FILES}
@@ -229,11 +256,11 @@ def shortcut_files(verb):
     if not (sep and section and common.strip()):
         raise InstallError("Incomplete workflow in SKILL.md")
     files["SKILL.md"] = f"""---
-name: sf-{verb}
+name: rsi-{verb}
 description: "{action} {summary}。仅需完成一次领域任务时跳过。"
 ---
 
-# 万技归一 · {label}技能
+# Skill RSI · {label}技能
 
 {action} Answer in the user's language.
 按用户的语言回答。本入口只负责{label}。指令后的内容是任务及材料。
@@ -241,9 +268,9 @@ description: "{action} {summary}。仅需完成一次领域任务时跳过。"
 {section}
 {sep}{common}""".encode("utf-8")
     files["agents/openai.yaml"] = f"""interface:
-  display_name: "Skill Fusion · {label}"
+  display_name: "Skill RSI · {label}"
   short_description: "{summary}"
-  default_prompt: "$sf-{verb}"
+  default_prompt: "$rsi-{verb}"
 """.encode("utf-8")
     return files
 
@@ -267,7 +294,7 @@ def v13_entry(folder):
 
 
 def native_plan(parent, current, version, payload):
-    """Preflight every name. Only stock v1.3 entries are eligible for retirement."""
+    """Keep unrelated skills, back up stock legacy entries, and refuse name conflicts."""
     if exists(parent) and linked(parent):
         raise InstallError("Linked skills folder. No files changed.")
     previous, add = {}, {}
@@ -277,16 +304,23 @@ def native_plan(parent, current, version, payload):
         folder = parent / name
         if v13_entry(folder):
             previous[folder] = {"SKILL.md": digest}
-        elif exists(folder) and name in payload:
+        elif exists(folder) and name in V140_COMMANDS:
             try:
-                validate(folder, existing=True, expected=digest_files(payload[name]))
+                validate(folder, existing=True, expected=V140_COMMANDS[name])
             except (InstallError, OSError) as exc:
-                raise InstallError(f"Shortcut conflict, kept unchanged: {folder}") from exc
-            continue
+                raise InstallError(f"Legacy shortcut conflict, kept unchanged: {folder}") from exc
+            previous[folder] = V140_COMMANDS[name]
         elif exists(folder):
             print("Unrecognized entry kept unchanged: " + str(folder))
-        if name in payload:
-            add[folder] = payload[name]
+    for name, files in payload.items():
+        folder = parent / name
+        if not exists(folder):
+            add[folder] = files
+            continue
+        try:
+            validate(folder, existing=True, expected=digest_files(files))
+        except (InstallError, OSError) as exc:
+            raise InstallError(f"Shortcut conflict, kept unchanged: {folder}") from exc
     return previous, add
 
 
@@ -303,16 +337,16 @@ def activate_native(parent, previous, add, version):
     parent.mkdir(parents=True, exist_ok=True)
     moved, created = {}, []
     backup = None
-    with tempfile.TemporaryDirectory(prefix=".fusion-stage-", dir=parent.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".rsi-stage-", dir=parent.parent) as tmp:
         for folder, files in add.items():
             write_stage(Path(tmp) / folder.name, files)
         try:
             for folder, expected in previous.items():
                 validate(folder, existing=True, expected=expected)
-                if folder.name in OLD_ENTRIES and not v13_entry(folder):
+                if folder.name in OLD_ENTRIES and len(expected) == 1 and not v13_entry(folder):
                     raise InstallError("Shortcut changed during upgrade.")
                 if backup is None:
-                    prefix = f"skill-fusion-backup-{version or 'shortcuts'}-"
+                    prefix = f"skill-rsi-backup-{version or 'shortcuts'}-"
                     backup = Path(tempfile.mkdtemp(prefix=prefix, dir=parent.parent))
                 target = backup / folder.name
                 folder.rename(target)
@@ -352,39 +386,41 @@ def install(check=False, agent="auto", skills_dir=None, shortcuts=False):
     validate(SOURCE)
     target, alternate = locations(agent, skills_dir)
     current, version = installed(target, alternate)
-    dest = current or target
-    payload = {"sf-" + verb: shortcut_files(verb) for verb in SHORTCUTS}
+    parent = (current or target).parent
+    payload = {"rsi-" + verb: shortcut_files(verb) for verb in SHORTCUTS}
     parents = list(dict.fromkeys([target.parent, alternate.parent]))
-    # Repeating an installation in auto mode must not add a third entry.
+    # A repeat installation should stay in the same location and mode after a rename.
+    entries = {name: digest_files(files)["SKILL.md"] for name, files in payload.items()}
+    entries.update({name: files["SKILL.md"] for name, files in V140_COMMANDS.items()})
     native = [base for base in parents if any(
-        entry_digest(base / name) in {OLD_ENTRIES[name], digest_files(files)["SKILL.md"]}
-        for name, files in payload.items())]
+        entry_digest(base / name) == digest for name, digest in entries.items())
+        or any(v13_entry(base / name) for name in OLD_ENTRIES)]
     if native and not current:
-        dest = native[0] / NAME
-    parent = dest.parent
-    if current and version in ("1.3.0", "1.3.1"):
-        shortcuts = shortcuts or any(v13_entry(parent / name) for name in OLD_ENTRIES)
+        parent = native[0]
+    dest = parent / NAME
     shortcuts = shortcuts or bool(native)
-    print(f"Skill Fusion {VERSION} | {len(FILES)} files verified")
+    print(f"Skill RSI {VERSION} | {len(FILES)} files verified")
     if shortcuts:
         for other in parents:
-            if other.resolve() != parent.resolve() and any(exists(other / name) for name in payload):
+            if other.resolve() != parent.resolve() and any(exists(other / name) for name in entries):
                 raise InstallError("Shortcut already exists in another skills folder: " + str(other))
         previous, add = native_plan(parent, current, version, payload)
+        prior = version or ("1.4.0" if any(p.name in V140_COMMANDS and len(m) > 1
+                                            for p, m in previous.items()) else None)
         print(f"Commands: {len(add)} to add, {len(payload) - len(add)} unchanged, {len(previous)} to back up")
         if check:
-            action = f"would upgrade {version}" if current else "would install" if add else "already installed"
+            action = f"would upgrade {prior}" if prior else "would install" if add else "already installed"
             print("CHECK OK | " + action + ": " + str(parent))
             return
         if previous or add:
             if installed(target, alternate) != (current, version):
                 raise InstallError("The destination changed during install. Run the check again.")
-            activate_native(parent, previous, add, version)
+            activate_native(parent, previous, add, prior)
         for name, files in payload.items():
             validate(parent / name, existing=True, expected=digest_files(files))
-        action = f"Upgraded {version}" if current else "Installed" if add else "Already installed"
+        action = f"Upgraded {prior}" if prior else "Installed" if add else "Already installed"
         print(f"{action}: {parent}")
-        print("READY | Open a new session. Use sf-new or sf-upgrade.")
+        print("READY | Open a new session. Use rsi-new or rsi-upgrade.")
         return
 
     if check:
@@ -393,16 +429,16 @@ def install(check=False, agent="auto", skills_dir=None, shortcuts=False):
         return
     if version != VERSION:
         parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".fusion-stage-", dir=parent.parent) as tmp:
+        with tempfile.TemporaryDirectory(prefix=".rsi-stage-", dir=parent.parent) as tmp:
             staged = Path(tmp) / NAME
             write_stage(staged, {rel: (SOURCE / rel).read_bytes() for rel in FILES})
             validate(staged)
             if installed(target, alternate) != (current, version):
                 raise InstallError("The destination changed during install. Run the check again.")
-            activate(staged, dest, version)
+            activate(staged, dest, current, version)
     action = "Already installed" if version == VERSION else f"Upgraded {version}" if current else "Installed"
     print(f"{action}: {dest}")
-    print("READY | Use skill-fusion new or skill-fusion upgrade. See Start.html.")
+    print("READY | Use skill-rsi new or skill-rsi upgrade. See Start.html.")
 
 
 
@@ -410,7 +446,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Verify the package and check for conflicts without writing files")
     parser.add_argument("--shortcuts", action="store_true",
-                        help="Install just sf-new and sf-upgrade as standalone skills, backing up stock legacy entries")
+                        help="Install just rsi-new and rsi-upgrade as standalone skills, backing up stock legacy entries")
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument("--agent", choices=["auto", "codex", *TARGETS], default="auto",
                          help="User-level destination. Default: shared directory or existing installation.")

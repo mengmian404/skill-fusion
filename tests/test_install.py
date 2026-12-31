@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "skill-fusion"
+NAME = "skill-rsi"
 
 
 def files(root):
@@ -24,7 +24,7 @@ def files(root):
 
 class Installer(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix="sf-")
+        tmp = tempfile.TemporaryDirectory(prefix="rsi-")
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
         self.home = self.base / "新用户 & (demo)!"
@@ -83,7 +83,7 @@ class Installer(unittest.TestCase):
         self.assertIn("Upgraded", self.upgrade(app))
         self.assertEqual(files(target), files(self.src))
         self.assertIn("Already installed", self.upgrade(app))
-        backups = list(target.parent.parent.glob("skill-fusion-backup-1.0.0-*"))
+        backups = list(target.parent.parent.glob("skill-rsi-backup-1.0.0-*"))
         self.assertEqual(len(backups), 1)
         self.assertEqual(files(backups[0] / NAME), app.LEGACY)
         self.assertEqual(list(target.parent.iterdir()), [target])
@@ -116,7 +116,7 @@ class Installer(unittest.TestCase):
         before = files(self.home)
 
         def simulate_lock(path, dest):
-            if path.parent.name.startswith(".fusion-stage-"):
+            if path.parent.name.startswith(".rsi-stage-"):
                 raise PermissionError("busy")
             return old_rename(path, dest)
 
@@ -139,7 +139,7 @@ class Installer(unittest.TestCase):
         with patch.object(Path, "rename", another_writer), self.assertRaisesRegex(app.InstallError, "Previous copy kept"):
             self.upgrade(app)
         self.assertEqual((target / "SKILL.md").read_bytes(), b"new copy")
-        backup = next(target.parent.parent.glob("skill-fusion-backup-1.0.0-*"))
+        backup = next(target.parent.parent.glob("skill-rsi-backup-1.0.0-*"))
         self.assertEqual(files(backup / NAME), app.LEGACY)
 
     def test_damaged_new_payload_does_not_move_legacy(self):
@@ -160,8 +160,8 @@ class Installer(unittest.TestCase):
         before = (self.dst / "SKILL.md").stat().st_mtime_ns
         self.assertIn("Already installed", self.launch())
         self.assertEqual(before, (self.dst / "SKILL.md").stat().st_mtime_ns)
-        self.assertEqual(list(self.dst.parent.parent.glob(".fusion-stage-*")), [])
-        self.assertEqual(files(self.home), {".codex/skills/skill-fusion/" + k: v for k, v in files(self.src).items()})
+        self.assertEqual(list(self.dst.parent.parent.glob(".rsi-stage-*")), [])
+        self.assertEqual(files(self.home), {".codex/skills/skill-rsi/" + k: v for k, v in files(self.src).items()})
 
     def test_default_location(self):
         self.env.pop("CODEX_HOME")
@@ -207,7 +207,7 @@ class Installer(unittest.TestCase):
 
     def test_reject_invalid_destinations(self):
         self.launch("--skills-dir", "relative", ok=False)
-        for name in (NAME, "sf-new", "sf-upgrade"):
+        for name in (NAME, "rsi-new", "rsi-upgrade", "skill-fusion", "sf-new", "sf-upgrade"):
             self.launch("--skills-dir", str(self.dst.parent / name), ok=False)
         self.launch("--skills-dir", str(self.home), "--agent", "shared", ok=False)
         self.launch("--agent", "unknown", ok=False)
@@ -220,7 +220,7 @@ class Installer(unittest.TestCase):
         app.LEGACY = {}
         self.assertIn("would upgrade 1.1.0", self.upgrade(app, True))
         self.assertIn("Upgraded 1.1.0", self.upgrade(app))
-        backup, = target.parent.parent.glob("skill-fusion-backup-1.1.0-*")
+        backup, = target.parent.parent.glob("skill-rsi-backup-1.1.0-*")
         self.assertEqual(files(backup / NAME), before)
         self.assertEqual(files(target), files(self.src))
 
@@ -297,16 +297,16 @@ class Installer(unittest.TestCase):
         return app, target
 
     def assert_pair(self, parent):
-        self.assertEqual({p.name for p in parent.iterdir()}, {"sf-new", "sf-upgrade"})
+        self.assertEqual({p.name for p in parent.iterdir()}, {"rsi-new", "rsi-upgrade"})
         for folder in parent.iterdir():
             self.assertEqual(set(files(folder)), set(files(self.src)))
             body = (folder / "SKILL.md").read_text("utf-8")
             self.assertIn("name: " + folder.name + "\n", body)
-            self.assertNotIn("../skill-fusion", body)
+            self.assertNotIn("../skill-rsi", body)
             self.assertIn("## 执行流程", body)
             self.assertIn('"$' + folder.name + '"', (folder / "agents/openai.yaml").read_text("utf-8"))
-            self.assertEqual("多份技能" in body, folder.name == "sf-new")
-            self.assertEqual("记录旧版表现" in body, folder.name == "sf-upgrade")
+            self.assertEqual("多份技能" in body, folder.name == "rsi-new")
+            self.assertEqual("记录旧版表现" in body, folder.name == "rsi-upgrade")
 
     def test_migrate_seven_to_two(self):
         app, target = self.prior_entries(alternate=True)
@@ -316,7 +316,7 @@ class Installer(unittest.TestCase):
         self.assertIn("would upgrade 1.3.1", self.upgrade(app, True))
         self.assertEqual(files(target.parent), before)
         self.assertIn("Upgraded 1.3.1", self.upgrade(app))
-        backup, = target.parent.parent.glob("skill-fusion-backup-1.3.1-*")
+        backup, = target.parent.parent.glob("skill-rsi-backup-1.3.1-*")
         self.assertEqual(files(backup), before)
         self.assert_pair(target.parent)
         self.assertIn("Already installed", self.launch())
@@ -329,7 +329,7 @@ class Installer(unittest.TestCase):
         before = files(custom)
         self.assertIn("kept unchanged", self.upgrade(app))
         self.assertEqual(files(custom), before)
-        self.assertEqual({p.name for p in target.parent.iterdir()}, {"sf-test", "sf-new", "sf-upgrade"})
+        self.assertEqual({p.name for p in target.parent.iterdir()}, {"sf-test", "rsi-new", "rsi-upgrade"})
 
     def test_modified_legacy_command_stops_migration(self):
         app, target = self.prior_entries()
@@ -339,13 +339,93 @@ class Installer(unittest.TestCase):
             self.upgrade(app)
         self.assertEqual(before, files(self.home))
 
+    def old_pair(self):
+        # Simulate a stock v1.4.0 installation using offline fixtures.
+        app, previous = self.make_legacy()
+        previous.rename(self.base / "fixture")
+        app.V140_COMMANDS = {}
+        for name in ("sf-new", "sf-upgrade"):
+            folder = previous.parent / name
+            shutil.copytree(self.src, folder)
+            (folder / "SKILL.md").write_bytes(name.encode())
+            app.V140_COMMANDS[name] = files(folder)
+        return app, previous.parent
+
+    def test_old_pair_migration_and_repeat(self):
+        app, parent = self.old_pair()
+        before = files(parent)
+        self.env.pop("CODEX_HOME")
+        self.assertIn("would upgrade 1.4.0", self.upgrade(app, True))
+        self.assertEqual(files(parent), before)
+        self.assertIn("Upgraded 1.4.0", self.upgrade(app))
+        self.assert_pair(parent)
+        backup, = parent.parent.glob("skill-rsi-backup-1.4.0-*")
+        self.assertEqual(files(backup), before)
+        self.assertIn("Already installed", self.launch())
+        self.assertFalse((self.home / ".agents").exists())
+
+    def test_old_pair_custom_script_is_kept(self):
+        app, parent = self.old_pair()
+        (parent / "sf-new/scripts/fusion.py").write_bytes(b"custom")
+        before = files(self.home)
+        with self.assertRaisesRegex(app.InstallError, "conflict"):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+
+    def test_old_pair_conflicting_name_does_not_move_either(self):
+        app, parent = self.old_pair()
+        dest = parent / "rsi-upgrade"
+        dest.mkdir()
+        (dest / "SKILL.md").write_bytes(b"unrelated")
+        before = files(self.home)
+        with self.assertRaisesRegex(app.InstallError, "conflict"):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+
+    def test_portable_migration_renames_folder_and_keeps_backup_name(self):
+        app, target = self.make_legacy()
+        previous = target.with_name("skill-fusion")
+        target.rename(previous)
+        app.V140, app.LEGACY = app.LEGACY, {}
+        before = files(previous)
+        self.assertIn("Upgraded 1.4.0", self.upgrade(app))
+        self.assertEqual(files(target), files(self.src))
+        self.assertFalse(previous.exists())
+        backup, = target.parent.parent.glob("skill-rsi-backup-1.4.0-*")
+        self.assertEqual(files(backup / "skill-fusion"), before)
+
+    def test_portable_migration_rollback_restores_old_name(self):
+        app, target = self.make_legacy()
+        target.rename(target.with_name("skill-fusion"))
+        before = files(self.home)
+        original = Path.rename
+
+        def locked(p, dest):
+            if dest == target:
+                raise PermissionError("busy")
+            return original(p, dest)
+
+        with patch.object(Path, "rename", locked), self.assertRaisesRegex(app.InstallError, "restored"):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+
+    def test_portable_homonym_aborts_before_any_writes(self):
+        app, target = self.make_legacy()
+        target.rename(target.with_name("skill-fusion"))
+        target.mkdir()
+        (target / "SKILL.md").write_bytes(b"another project called skill-rsi")
+        before = files(self.home)
+        with self.assertRaisesRegex(app.InstallError, "Two existing"):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+
     def test_stock_120_upgrade_keeps_backup(self):
         app, target = self.make_legacy()
         app.V120, app.LEGACY = app.LEGACY, {}
         before = files(target)
         self.assertIn("would upgrade 1.2.0", self.upgrade(app, True))
         self.assertIn("Upgraded 1.2.0", self.upgrade(app))
-        backup, = target.parent.parent.glob("skill-fusion-backup-1.2.0-*")
+        backup, = target.parent.parent.glob("skill-rsi-backup-1.2.0-*")
         self.assertEqual(files(backup / NAME), before)
         self.assertEqual(files(target), files(self.src))
 
@@ -360,7 +440,7 @@ class Installer(unittest.TestCase):
         self.assertIn("2 unchanged", self.launch("--shortcuts"))
         self.assertIn("Already installed", self.launch())
         self.assertEqual(files(self.home), before)
-        backup, = self.dst.parent.parent.glob("skill-fusion-backup-*")
+        backup, = self.dst.parent.parent.glob("skill-rsi-backup-*")
         self.assertEqual(files(backup / NAME), files(self.src))
 
     def test_each_command_works_alone(self):
@@ -377,12 +457,12 @@ class Installer(unittest.TestCase):
 
     def test_restore_missing_command(self):
         self.launch("--shortcuts")
-        (self.dst.parent / "sf-new").rename(self.base / "new-backup")
+        (self.dst.parent / "rsi-new").rename(self.base / "new-backup")
         self.assertIn("1 to add", self.launch())
         self.assert_pair(self.dst.parent)
 
     def test_collision_stops_before_any_writes(self):
-        folder = self.dst.parent / "sf-upgrade"
+        folder = self.dst.parent / "rsi-upgrade"
         folder.mkdir(parents=True)
         (folder / "SKILL.md").write_text("my own skill", encoding="utf-8")
         before = files(self.home)
@@ -391,13 +471,13 @@ class Installer(unittest.TestCase):
             self.assertEqual(before, files(self.home))
 
     def test_shortcuts_detect_shadow_in_other_home(self):
-        (self.home / ".agents" / "skills" / "sf-new").mkdir(parents=True)
+        (self.home / ".agents" / "skills" / "rsi-new").mkdir(parents=True)
         self.assertIn("another skills folder", self.launch("--shortcuts", ok=False))
         self.assertFalse(self.dst.exists())
 
     def test_shortcut_user_edits_untouched(self):
         self.launch("--shortcuts")
-        (self.dst.parent / "sf-new" / "custom.txt").write_text("keep", encoding="utf-8")
+        (self.dst.parent / "rsi-new" / "custom.txt").write_text("keep", encoding="utf-8")
         before = files(self.home)
         self.assertIn("Shortcut conflict", self.launch("--shortcuts", ok=False))
         self.assertIn("Shortcut conflict", self.launch(ok=False))
@@ -409,7 +489,7 @@ class Installer(unittest.TestCase):
         original = Path.rename
 
         def fail_second(p, dest):
-            if dest == target.parent / "sf-upgrade" and p.parent.name.startswith(".fusion-stage-"):
+            if dest == target.parent / "rsi-upgrade" and p.parent.name.startswith(".rsi-stage-"):
                 raise PermissionError("busy")
             return original(p, dest)
 
@@ -420,7 +500,7 @@ class Installer(unittest.TestCase):
 
     def test_shortcut_preserves_racing_file(self):
         app, target = self.make_legacy()
-        folder = target.parent / "sf-upgrade"
+        folder = target.parent / "rsi-upgrade"
         original = Path.rename
 
         def collision(p, dest):
@@ -440,7 +520,7 @@ class Installer(unittest.TestCase):
     def test_windows_shortcuts(self):
         self.assertIn("CHECK OK", self.launch("--shortcuts", "--check", windows=True))
         self.assertFalse(self.dst.exists())
-        self.assertIn("sf-upgrade", self.launch("--shortcuts", windows=True))
+        self.assertIn("rsi-upgrade", self.launch("--shortcuts", windows=True))
         self.assert_pair(self.dst.parent)
 
     def test_installed_scout_runs_offline(self):

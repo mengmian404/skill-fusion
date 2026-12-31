@@ -1,4 +1,4 @@
 interface:
-  display_name: "万技归一 · Skill Fusion"
+  display_name: "Skill RSI"
   short_description: "从一个需求新建独立技能，或用同题对照升级旧技能。调研与试用自动完成"
-  default_prompt: "$skill-fusion"
+  default_prompt: "$skill-rsi"

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>万技归一 · 生成 Agent 指令</title>
+<title>Skill RSI · 生成 Agent 指令</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#f6f7f9;--ink:#172231;--grey:#526174;--light:#d9dfe8;--blue:#214acc;--mono:"SFMono-Regular",Consolas,monospace}
@@ -77,14 +77,14 @@ aside h2{flex-wrap:wrap;gap:9px}
 <nav aria-label="产品"><div class="brand">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none">
 <rect width="36" height="36" rx="10" fill="#214acc"/><g stroke="white" stroke-width="2.5" stroke-linecap="round">
-<path d="M7 9c10 0 8 9 15 9h6M7 27c10 0 8-9 15-9"/><path d="M7 18h21M24 14l4 4-4 4"/></g></svg>
-万技归一 <span class="en">Skill Fusion</span></div><span class="version">v1.4.0</span></nav>
+<path d="M27 13a10 10 0 0 0-18 0M9 23a10 10 0 0 0 18 0M9 8v5h5M27 28v-5h-5"/><path d="M15 18h6"/></g></svg>
+Skill RSI <span class="en">mengmian404</span></div><span class="version">v1.5.0</span></nav>
 <header><h1>新建技能，<span>还是升级旧技能？</span></h1><p>写下想做的事，把指令复制给你的 Agent。没装技能也能用，调用方式选“直接粘贴”。</p></header>
 <div class="layout">
 <section class="entry" aria-label="输入任务">
 <fieldset><legend>选择指令</legend><div class="types">
-<label><input name="mode" type="radio" value="new" checked><span>新建技能<small lang="en">sf-new</small></span></label>
-<label><input name="mode" type="radio" value="upgrade"><span>升级技能<small lang="en">sf-upgrade</small></span></label>
+<label><input name="mode" type="radio" value="new" checked><span>新建技能<small lang="en">rsi-new</small></span></label>
+<label><input name="mode" type="radio" value="upgrade"><span>升级技能<small lang="en">rsi-upgrade</small></span></label>
 </div><p id="detail"></p></fieldset>
 <h2><label id="label" for="topic">想做什么技能？</label></h2>
 <textarea id="topic" aria-describedby="detail" rows="3" spellcheck="false"></textarea>
@@ -98,9 +98,9 @@ aside h2{flex-wrap:wrap;gap:9px}
 <option value="dollar">美元符号 · 独立指令</option>
 </optgroup>
 <optgroup label="通用包 · npx 安装">
-<option value="single">直接点名 · skill-fusion</option>
-<option value="single-slash">斜杠 · /skill-fusion</option>
-<option value="single-dollar">美元符号 · $skill-fusion</option>
+<option value="single">直接点名 · skill-rsi</option>
+<option value="single-slash">斜杠 · /skill-rsi</option>
+<option value="single-dollar">美元符号 · $skill-rsi</option>
 </optgroup>
 <optgroup label="免安装">
 <option value="read">读取仓库 · SKILL.md</option>
@@ -115,10 +115,10 @@ aside h2{flex-wrap:wrap;gap:9px}
 </div>
 <footer><span>所有内容只在当前页面处理。刷新页面后，已填内容会清空。</span><button id="toggle" aria-expanded="false" aria-controls="setup">安装方法 ＋</button></footer>
 <div id="setup" hidden>
-<strong>想直接使用 sf-new 和 sf-upgrade</strong>　解压完整安装包，Windows 双击 Install-Windows.cmd。其他系统在解压目录运行下方命令，需要 Python 3.10+。
+<strong>想直接使用 rsi-new 和 rsi-upgrade</strong>　解压完整安装包，Windows 双击 Install-Windows.cmd。其他系统在解压目录运行下方命令，需要 Python 3.10+。
 <code>python -I -B -S install.py --shortcuts</code>
-<strong>用通用包</strong>　在项目目录运行下面的命令，安装后选用 skill-fusion 的调用方式。
-<code>npx skills add mengmian404/skill-fusion --skill skill-fusion</code>
+<strong>用通用包</strong>　在项目目录运行下面的命令，安装后选用 skill-rsi 的调用方式。
+<code>npx skills add mengmian404/skill-rsi --skill skill-rsi</code>
 同一环境选一种即可。安装后新开对话，具体写法以客户端的技能列表为准。</div>
 </main>
 <script>
@@ -169,15 +169,15 @@ function render(){
   const ready=Boolean(value)
   const single=kind.startsWith('single')
   const prefix=kind.endsWith('slash')?'/':kind.endsWith('dollar')?'$':'请用 '
-  const command='sf-'+choice
+  const command='rsi-'+choice
   const hints={
     read:'适用于能读取仓库或完整安装包的 Agent。工作目录需位于项目根目录。',
     paste:'适用于普通对话。涉及现有技能时，请一并提供原件。'
   }
   const title=kind==='paste'?portable(choice):
-    kind==='read'?'请读取 skills/skill-fusion/SKILL.md，按需读取相对路径中的材料。执行 skill-fusion '+choice:
-    prefix+(single?'skill-fusion '+choice:command)
-  node('hint').textContent=hints[kind]||(single?'适用于通过 npx 或通用 ZIP 安装的 skill-fusion。':'适用于已安装 '+command+' 的客户端。按技能列表选择前缀。')
+    kind==='read'?'请读取 skills/skill-rsi/SKILL.md，按需读取相对路径中的材料。执行 skill-rsi '+choice:
+    prefix+(single?'skill-rsi '+choice:command)
+  node('hint').textContent=hints[kind]||(single?'适用于通过 npx 或通用 ZIP 安装的 skill-rsi。':'适用于已安装 '+command+' 的客户端。按技能列表选择前缀。')
   node('command').textContent=title
   node('preview').classList.toggle('long',kind==='paste')
   node('content').textContent=value?(kind==='paste'?'\n\n我的输入\n':' ')+value:' 请输入任务，或选一个例子。'

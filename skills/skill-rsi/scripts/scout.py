@@ -27,7 +27,7 @@ class PublicOnly(urllib.request.HTTPRedirectHandler):
 
 
 def read_web(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "skill-fusion-public/1"})
+    request = urllib.request.Request(url, headers={"User-Agent": "skill-rsi-public/1"})
     with urllib.request.build_opener(PublicOnly()).open(request, timeout=20) as r:
         raw = r.read(LIMIT + 1)
         if len(raw) > LIMIT:

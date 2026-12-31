@@ -5,7 +5,7 @@ from unittest.mock import patch
 import hashlib
 from datetime import date, timedelta
 
-SKILL = Path(os.environ.get('FUSION_TEST_DIR',str(Path(__file__).resolve().parents[1] / "skills" / "skill-fusion"))).resolve()
+SKILL = Path(os.environ.get('FUSION_TEST_DIR',str(Path(__file__).resolve().parents[1] / "skills" / "skill-rsi"))).resolve()
 sys.path.insert(0, str(SKILL/"scripts"))
 import fusion as f
 import scout as s
@@ -43,7 +43,7 @@ class Commands(unittest.TestCase):
         write(self.root / ".agents/skills/summary/SKILL.md", self.entry.read_text().replace("chart", "summary"))
         external = self.root / "other/skills"
         write(external / "note/SKILL.md", self.entry.read_text().replace("chart", "note"))
-        with patch.object(f, "__file__", str(external / "skill-fusion/scripts/fusion.py")):
+        with patch.object(f, "__file__", str(external / "skill-rsi/scripts/fusion.py")):
             v = f.cli(["locate", "--skill", "summary", "note"])
             self.assertEqual([Path(p).name for p in v["skills"]], ["summary", "note"])
             self.assertEqual(f.cli(["check", "--skill", "note"])["packaging"], "pass")
@@ -84,7 +84,7 @@ class Commands(unittest.TestCase):
     def test_no_auto_selection_with_unreadable_sibling(self):
         self.working_dir()
         f.cli(["start", "--name", "notes", "--topic", "brief"])
-        write(self.root / "outputs/Skill-Fusion/runs/other/brief.json", "{")
+        write(self.root / "outputs/Skill-RSI/runs/other/brief.json", "{")
         self.assertEqual(f.cli(["status"])["action"], "choose")
         self.assertEqual(f.cli(["status", "--project", "notes"])["name"], "notes")
 
@@ -172,12 +172,24 @@ class Commands(unittest.TestCase):
         before = self.snapshot()
         self.assertEqual(f.cli(["projects"]), dict(projects=[], skipped=[]))
         self.assertEqual(before, self.snapshot())
-        for family in ("Skill-Fusion", "Skill-Factory", "Skill-Foundry"):
+        for family in ("Skill-RSI", "Skill-Fusion", "Skill-Factory", "Skill-Foundry"):
             f.cli(["start", "--root", str(Path("outputs") / family / "runs"),
                    "--name", "demo", "--topic", "test"])
         rows = f.cli(["projects"])["projects"]
-        self.assertEqual(len(rows), 3)
-        self.assertEqual(len({row["project"] for row in rows}), 3)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(len({row["project"] for row in rows}), 4)
+
+    def test_pre_rename_project_resumes_without_moving(self):
+        self.working_dir()
+        args = ["start", "--name", "notes", "--topic", "release notes"]
+        first = f.cli(args + ["--root", "outputs/Skill-Fusion/runs"])
+        before = self.snapshot()
+        self.assertEqual(f.cli(["status", "--project", "notes"]), first)
+        self.assertEqual(self.snapshot(), before)
+        current = f.cli(args)
+        self.assertEqual(Path(current["project"]).parent, self.root / "outputs/Skill-RSI/runs")
+        self.assertEqual(f.cli(["status", "--project", "notes"])["action"], "choose")
+        self.assertEqual(f.cli(["status", "--project", first["project"]]), first)
 
 
 class Workflow(unittest.TestCase):
@@ -458,7 +470,7 @@ class Workflow(unittest.TestCase):
         final=self.run_stage("finish")
         self.assertIn("artifacts/%E5%9B%9E%E7%AD%94%201.md",Path(final["report"]).read_text("utf8"))
     def test_real_skill_is_valid(self):
-        files=f.read_candidate(SKILL,"skill-fusion")
+        files=f.read_candidate(SKILL,"skill-rsi")
         self.assertIn("SKILL.md",files);self.assertIn("scripts/scout.py",files)
 
     def test_no_raw_topic_in_public_plan(self):

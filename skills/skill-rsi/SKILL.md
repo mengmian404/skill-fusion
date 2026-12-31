@@ -1,9 +1,9 @@
 ---
-name: skill-fusion
-description: "Create a new Agent Skill from a task or several examples, or upgrade an existing skill with matched tests. 万技归一。按需求新建技能，或保留旧版做对照并升级。只需完成一次领域任务时跳过。"
+name: skill-rsi
+description: "Create a new Agent Skill from a task or several examples, or upgrade an existing skill with matched tests. 按需求新建技能，或保留旧版做对照并升级。只需完成一次领域任务时跳过。"
 ---
 
-# 万技归一 · Skill Fusion
+# Skill RSI
 
 按用户的语言回答。Use the user's language. Offer just two choices.
 
@@ -23,6 +23,8 @@ description: "Create a new Agent Skill from a task or several examples, or upgra
 先找到要改的旧技能，可以接收名称、路径、链接或附件。没有指定目标但上下文唯一时沿用该目标。找不到、同名副本过多或有多个可能的升级对象时，先确认原件，不能凭空重写。用户没有说要改什么时，先试出最值得修的具体问题。其他技能只作为参考。
 
 记录旧版表现和不能退步的行为。用相同输入、工具和验收条件试做新旧两版，列出改善、持平、退步和未测项。把改进版放在新位置，未经要求不覆盖原版。若没有可证明的改进，说明保留原版的理由。
+
+当目标是 Skill RSI 自己时，先保留当前版本和原有验收条件。用能复现问题的任务改进一次，再用一道新题检查这种改法是否有效。区分“代码检查通过”和“用新版改进其他技能更好”这两种结论。未经明确要求，不自我替换或反复启动升级。
 
 ## 执行流程
 

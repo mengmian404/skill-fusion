@@ -1,27 +1,31 @@
-# Skill Fusion
+# Skill RSI
 
-[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-fusion/releases/tag/v1.4.0)
+[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-rsi/releases/tag/v1.5.0)
 
-![Describe a task. Get a skill you can test in a fresh chat.](docs/fusion-en.png)
+![Skill RSI builds skills and can improve its own evaluation process. A conflicting score on identical output now triggers review.](docs/rsi-en.png)
 
-**Build a reusable skill from a recurring task, or fix a skill that fell short.** Skill Fusion compares sources and tries concrete examples. The resulting skill works on its own.
+**Skill RSI creates new skills and improves existing ones.** Give it a recurring task or a `SKILL.md` that failed on a real example. It compares approaches, tests a revision and delivers a standalone skill.
+
+RSI stands for **Recursive Self-Improvement**. The tool can apply its upgrade process to its own evaluation rules. [See how we reproduced a false improvement](#how-a-false-improvement-was-caught).
+
+Previously **Skill Fusion**. [Migrate an existing installation](docs/agents.md#english).
 
 ## Commands
 
 | Goal | What to send your agent | What you get |
 | --- | --- | --- |
-| `sf-new` | `Use sf-new to create a release notes skill that excludes withdrawn features.` | A standalone skill, sources and trial results |
-| `sf-upgrade` | `Use sf-upgrade on ./release-notes to distinguish pilots from full releases.` | A separate revision and a comparison on the same inputs. The original stays intact. |
+| `rsi-new` | `Use rsi-new to create a release notes skill that excludes withdrawn features.` | A standalone skill, sources and trial results |
+| `rsi-upgrade` | `Use rsi-upgrade on ./release-notes to distinguish pilots from full releases.` | A separate revision and a comparison on the same inputs. The original stays intact. |
 
-To combine several skills, give them to `sf-new` as references. To resume, repeat the command with “continue the last project”. For a review, ask `sf-upgrade` to “check only, leave files unchanged”.
+To combine several skills, give them to `rsi-new` as references. To resume, repeat the command with “continue the last project”. For a review, ask `rsi-upgrade` to “check only, leave files unchanged”.
 
-[Download both commands](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/Skill-Fusion-1.4.0-Commands.zip) · [Usage examples](docs/commands.md#english) · [Workflow checks](docs/command-checks.md#english) · [Chat-only prompt](docs/portable.md#english)
+[Download both commands](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Commands.zip) · [Usage examples](docs/commands.md#english) · [Workflow checks](docs/command-checks.md#english) · [Chat-only prompt](docs/portable.md#english)
 
-The portable `npx` package uses `skill-fusion new` and `skill-fusion upgrade`. See the [client guide](docs/agents.md#english) for tools that support [Agent Skills](https://agentskills.io/specification).
+The portable `npx` package uses `skill-rsi new` and `skill-rsi upgrade`. See the [client guide](docs/agents.md#english) for tools that support [Agent Skills](https://agentskills.io/specification).
 
 ## Will the skill work in a fresh chat?
 
-In one v1.1.0 trial, Skill Fusion built a Chinese copy editor for reports. It drew on two data analysis skills and statistical guidance from China's National Bureau of Statistics and Eurostat. It kept checks for denominators and time periods. It dropped the charting step because the editor only needed a corrected sentence.
+In one v1.1.0 trial, Skill RSI built a Chinese copy editor for reports. It drew on two data analysis skills and statistical guidance from China's National Bureau of Statistics and Eurostat. It kept checks for denominators and time periods. It dropped the charting step because the editor only needed a corrected sentence.
 
 A fresh chat received the generated file and a mock report. The draft claimed the overall pass rate **fell by 2.5 percentage points**.
 
@@ -41,28 +45,28 @@ The chat was explicitly told to use the skill. It had no scoring rubric. This si
 
 For two entries in your client’s skill picker, choose one of the following.
 
-- For a fresh install, [unzip the commands](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/Skill-Fusion-1.4.0-Commands.zip) and put `sf-new/` and `sf-upgrade/` in your client’s skills directory. Either folder can run on its own.
-- To migrate from a previous version, [extract the full installer](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/Skill-Fusion-1.4.0-Installer.zip). Run `Install-Windows.cmd` on Windows or `python -I -B -S install.py --shortcuts` elsewhere. The installer requires Python 3.10+, backs up stock copies and stops on a modified destination. See the [migration guide](docs/agents.md#english).
+- For a fresh install, [unzip the commands](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Commands.zip) and put `rsi-new/` and `rsi-upgrade/` in your client’s skills directory. Either folder can run on its own.
+- To migrate from a previous version, [extract the full installer](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Installer.zip). Run `Install-Windows.cmd` on Windows or `python -I -B -S install.py --shortcuts` elsewhere. The installer requires Python 3.10+, backs up stock copies and stops on a modified destination. See the [migration guide](docs/agents.md#english).
 
-If you prefer a single portable package, [download the skill ZIP](https://github.com/mengmian404/skill-fusion/releases/download/v1.4.0/skill-fusion-1.4.0.zip) or run the [skills CLI](https://github.com/vercel-labs/skills) from your project.
+If you prefer a single portable package, [download the skill ZIP](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/skill-rsi-1.5.0.zip) or run the [skills CLI](https://github.com/vercel-labs/skills) from your project.
 
 ~~~sh
-npx skills add mengmian404/skill-fusion --skill skill-fusion
+npx skills add mengmian404/skill-rsi --skill skill-rsi
 ~~~
 
 Start a fresh conversation and try the portable package.
 
 ~~~text
-Use skill-fusion new to create a release notes skill. Test it on sample commits that include a change withdrawn before launch.
+Use skill-rsi new to create a release notes skill. Test it on sample commits that include a change withdrawn before launch.
 ~~~
 
-[Client paths and examples](docs/agents.md#english) · [Compatibility checks](docs/compatibility.md#english) · [Source](skills/skill-fusion/SKILL.md)
+[Client paths and examples](docs/agents.md#english) · [Compatibility checks](docs/compatibility.md#english) · [Source](skills/skill-rsi/SKILL.md)
 
 Web research requires access to sources. Local checks, persistent projects and packaging require file access, a shell and Python 3.10+. The [chat-only prompt](docs/portable.md#english) provides text and manual checks.
 
 ## What you get
 
-With local execution enabled, look under `outputs/Skill-Fusion/runs/` in your workspace. Skill Fusion reports the exact folder and leaves installation of your new skill up to you.
+With local execution enabled, look under `outputs/Skill-RSI/runs/` in your workspace. Skill RSI reports the exact folder and leaves installation of your new skill up to you.
 
 | Output | What to look for |
 | --- | --- |
@@ -74,9 +78,15 @@ With local execution enabled, look under `outputs/Skill-Fusion/runs/` in your wo
 
 ## How a false improvement was caught
 
-In v1.0.0, two identical outputs labeled “fail” and “pass” could count as a gain. In v1.1.0, the same pair is flagged for review. The comparison still accepts distinct outputs tested under matching conditions.
+We ran the same checks against v1.0.0, v1.1.0, v1.4.0 and the current version. In v1.0.0, two identical outputs labeled “fail” and “pass” counted as a gain. All three later versions flagged the contradiction for review. The control with two different outputs and matched conditions still counted the gain.
 
-[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-fusion/releases/tag/v1.4.0)
+~~~sh
+python -I -B -S tests/probe_versions.py skills/skill-rsi
+~~~
+
+Compare `copied` with `control`. To try [v1.0.0](https://github.com/mengmian404/skill-rsi/releases/tag/v1.0.0), point the last argument to its extracted skill directory. This tests the evaluator itself. Improvements on other tasks need their own evidence. The agent runs in a user-initiated session and leaves the original intact by default.
+
+[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-rsi/releases/tag/v1.5.0)
 
 To run the local tests from the repository root, use Python 3.10+.
 
@@ -87,4 +97,4 @@ python -I -B -S tests/test_install.py
 
 ## Have a counterexample?
 
-[Open an issue](https://github.com/mengmian404/skill-fusion/issues/new) with a small public or synthetic input, the expected output and what went wrong. Leave out private data and credentials.
+[Open an issue](https://github.com/mengmian404/skill-rsi/issues/new) with a small public or synthetic input, the expected output and what went wrong. Leave out private data and credentials.

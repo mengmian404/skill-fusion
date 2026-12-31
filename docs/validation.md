@@ -24,12 +24,12 @@
 ~~~text
 python -I -B -S tests/test_fusion.py
 python -I -B -S tests/test_install.py
-python -I -B -S tests/probe_versions.py skills/skill-fusion
+python -I -B -S tests/probe_versions.py skills/skill-rsi
 ~~~
 
 ## 真实仓库抽样
 
-对 anthropics/skills、obra/superpowers、mattpocock/skills、vercel-labs/skills 四个公开仓库，按[示例命令](../skills/skill-fusion/references/search.md)分别取到 1 份指定技能。把它们和先前逐个查到的 14 份文档合并。去掉 1 个重复的固定链接后剩 17 个链接，比较完整正文得到 14 组。3 对重复正文是同一文件在路径最近修改版本和仓库快照中的副本。没有把 14 组当作 14 个独立作者。
+对 anthropics/skills、obra/superpowers、mattpocock/skills、vercel-labs/skills 四个公开仓库，按[示例命令](../skills/skill-rsi/references/search.md)分别取到 1 份指定技能。把它们和先前逐个查到的 14 份文档合并。去掉 1 个重复的固定链接后剩 17 个链接，比较完整正文得到 14 组。3 对重复正文是同一文件在路径最近修改版本和仓库快照中的副本。没有把 14 组当作 14 个独立作者。
 
 另取出两份数据分析技能测试。虽然设定的两份都取到了，其中一个仓库有更多文件未读，工具正确标记了抽样不全。不同时间仓库内容可能变化，这些数字只描述当次结果。
 
@@ -37,7 +37,7 @@ python -I -B -S tests/probe_versions.py skills/skill-fusion
 
 ### 车队通知，旧版和新版均为 4/4
 
-给两个独立上下文相同的虚构车队资料、题面、工具范围和 12 分钟上限。分别只给对应版本的万技归一。没有下发判据或对手输出。评阅者知道版本。两边的样例报告均保留草稿标记，因为依据全是虚构培训材料。
+给两个独立上下文相同的虚构车队资料、题面、工具范围和 12 分钟上限。分别只给对应版本的 Skill Fusion（现名 Skill RSI）。没有下发判据或对手输出。评阅者知道版本。两边的样例报告均保留草稿标记，因为依据全是虚构培训材料。
 
 - 都能产出可脱离本工具使用的单技能 ZIP，附有实际试用结果。
 - 都准确写出 12 月 23 日 17:10 西门至北站的班次，原上车点为西门树下，改到南岗。

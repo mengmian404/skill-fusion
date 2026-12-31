@@ -1,4 +1,4 @@
-"""Run the same isolated, synthetic probes against a local Skill Fusion checkout. No web, no LLM."""
+"""Run the same isolated, synthetic probes against a local Skill RSI checkout. No web, no LLM."""
 import json
 from pathlib import Path
 import sys

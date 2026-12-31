@@ -23,11 +23,11 @@ shift
 goto options
 :parsed
 set "RESULT=2"
-echo Skill Fusion 1.4.0 - sf-new and sf-upgrade
+echo Skill RSI 1.5.0 - rsi-new and rsi-upgrade
 echo Installs two standalone skills and backs up unmodified earlier releases.
 echo Shared user skills folder by default. See README.md for client-specific folders.
 if not exist "%SCRIPT%" goto incomplete
-if not exist "%~dp0skills\skill-fusion\SKILL.md" goto incomplete
+if not exist "%~dp0skills\skill-rsi\SKILL.md" goto incomplete
 set "PYEXE=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
 call :try_python
 if not errorlevel 1 goto run

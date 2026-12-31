@@ -1,14 +1,14 @@
 # 两条指令的实测记录
 
-[指令示例](commands.md) · [安装测试](compatibility.md) · [English](#english) · [上一版记录](https://github.com/mengmian404/skill-fusion/blob/v1.3.1/docs/command-checks.md)
+[指令示例](commands.md) · [安装测试](compatibility.md) · [English](#english) · [上一版记录](https://github.com/mengmian404/skill-rsi/blob/v1.4.0/docs/command-checks.md)
 
-用实际安装的 v1.4.0 在空工作区重跑上一版的更新说明案例。沿用相同的来源快照、输入和验收条件。三个项目共 17 道题，核对了输出和压缩包。项目名、脚本与测试数据均为示例。
+用实际安装的 v1.5.0 在空工作区重跑改名前的更新说明案例。沿用相同的来源快照、输入和验收条件。三个项目共 17 道题，核对了输出和压缩包。项目名、脚本与测试数据均为示例。
 
 | 指令 | 输入与检查项 | 实际结果 |
 | --- | --- | --- |
-| `sf-new` | 从发版记录生成 `release-brief`。4 题中做完第 1 题暂停，再继续 | 找到原轮次和剩下 3 题。第一份产物、冻结记录未变，完成后只保留一个轮次 |
-| `sf-upgrade` | 改进 `release-brief`，使用 4 个已有场景和 2 个新增灰度场景 | 原版在两个新增场景中把有开放范围的条目标为待核。新版保留了内测组、专业版等范围。原有 4 题结果不变，原件和旧记录保留 |
-| `sf-new` | 参考 `release-brief` 和 `audience-check` 新建 `scoped-notes`，试 7 题 | 说明里只放已确认条目，撤回、范围待核等状态留在核对记录里。两份原件保留 |
+| `rsi-new` | 从发版记录生成 `release-brief`。4 题中做完第 1 题暂停，再继续 | 找到原轮次和剩下 3 题。第一份产物、冻结记录未变，完成后只保留一个轮次 |
+| `rsi-upgrade` | 改进 `release-brief`，使用 4 个已有场景和 2 个新增灰度场景 | 原版在两个新增场景中把有开放范围的条目标为待核。新版保留了内测组、专业版等范围。原有 4 题结果不变，原件和旧记录保留 |
+| `rsi-new` | 参考 `release-brief` 和 `audience-check` 新建 `scoped-notes`，试 7 题 | 说明里只放已确认条目，撤回、范围待核等状态留在核对记录里。两份原件保留 |
 
 例如，新版能写出“专业版：可下载月报”，同时保留另一条“修复了错别字”。缺少开放范围时仍标为待核。
 
@@ -21,4 +21,4 @@
 
 ## English
 
-In a clean workspace, `sf-new` created a release notes skill and resumed after the first of four cases. `sf-upgrade` kept the four existing results and retained audience details in two new rollout cases. A second `sf-new` project combined two sources across seven cases. All three artifacts matched the previous version byte for byte. This replay used fixed inputs, local tools and one session. Six explicit loading checks stopped before inference. Automatic routing and independent model performance remain untested.
+In a clean workspace, `rsi-new` created a release notes skill and resumed after the first of four cases. `rsi-upgrade` kept the four existing results and retained audience details in two new rollout cases. A second `rsi-new` project combined two sources across seven cases. All three artifacts matched the previous version byte for byte. This replay used fixed inputs, local tools and one session. Six explicit loading checks stopped before inference. Automatic routing and independent model performance remain untested.
