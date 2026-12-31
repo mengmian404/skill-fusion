@@ -8,7 +8,9 @@
 
 以写更新说明为例，原版和新版都没有把撤回的功能写进公告，说明两版都能应付这份材料。要判断修改是否有用，还得找到它修好的错误，并用另一份材料再试。v1.6.0 增加了[单独的版本建议和七组复现样例](upgrade.md)。
 
-这次参考了 Justin Wetch 的 [Skill RSI 评测设计](https://github.com/justinwetch/Skill-RSI/blob/6c5c004becd31c98771275385fd56946d5506d47/docs/HOW_IT_WORKS.md)。我们沿用了分开测试原有行为和本轮目标、保留失败线索的思路，具体判断按本项目的逐项检查独立实现。当前 Agent 负责试做，脚本不发起模型调用。
+这次参考了 Justin Wetch 的 [Skill RSI 评测设计](https://github.com/justinwetch/Skill-RSI/blob/6c5c004becd31c98771275385fd56946d5506d47/docs/HOW_IT_WORKS.md)。我们沿用了分开测试原有行为和本轮目标、保留失败线索的思路，具体判断按本项目的逐项检查独立实现。默认由当前 Agent 试做。v1.7.0 加入了可选的[多轮自动试做和多模型评审](iterations.md)。参考 [Justin Wetch 的迭代流程](https://github.com/justinwetch/Skill-RSI/blob/6c5c004becd31c98771275385fd56946d5506d47/src/lib/run-loop.js)设计停止条件，沿用本项目原有的失败检查、只读旧版和分开验收。程序用 Python 标准库实现，没有引入对方的运行环境。
+
+让两个评审按不同顺序看产物，是为了减少把位置偏好当成质量差异的机会。[位置偏差研究](https://arxiv.org/abs/2406.07791)提供了背景。换序仍可能有偏差，尤其当一个模型也参与起草时。固定题目、保存结果并单独核对未见材料，也可对照 [Agent Skills 的评估指南](https://agentskills.io/skill-creation/evaluating-skills)。
 
 ## 怎样找到值得借鉴的做法
 

@@ -1,10 +1,10 @@
 # Skill RSI
 
-[English](README.en.md) · [指令速查](#指令速查) · [快速上手](#快速上手) · [免安装指令](docs/portable.md) · [下载 v1.6.0](https://github.com/mengmian404/skill-rsi/releases/tag/v1.6.0)
+[English](README.en.md) · [指令速查](#指令速查) · [快速上手](#快速上手) · [免安装指令](docs/portable.md) · [下载 v1.7.0](https://github.com/mengmian404/skill-rsi/releases/tag/v1.7.0)
 
 ![Skill RSI 能写技能，也能改进自己的验收方法。输出完全相同却评分相反时，新版会要求复查。](docs/rsi-cn.png)
 
-**Skill RSI 能创建新技能，也能用旧技能做错的例子来改进它。** 给它一个需求，或一份已有的 `SKILL.md`。它会找案例、做对照，再交付一份能独立使用的技能。
+**用两条指令新建或升级技能。** 给一个需求，或交给它一份做错过事的 `SKILL.md`。Agent 会试做，找出没通过的地方，改完再测。默认最多 3 轮，第一轮就做好也可以停。
 
 RSI 指递归自我改进（Recursive Self-Improvement）。改进的对象也可以是 Skill RSI 自己。我们曾用它检查自己的评分规则，发现同一份输出只要打上相反的分数，就可能被算成一次进步。[看这道题怎么复现](#一次自测)
 
@@ -17,11 +17,15 @@ RSI 指递归自我改进（Recursive Self-Improvement）。改进的对象也�
 | `rsi-new` 新建 | `用 rsi-new 做一个写更新说明的技能，别把撤回的功能写进去` | 独立的 `SKILL.md`、参考来源和试用结果 |
 | `rsi-upgrade` 升级 | `用 rsi-upgrade 改进 ./release-notes，标明哪些用户能用新功能` | 原件、新版和一份说明是否值得换的对照报告 |
 
+想让两个模型各看一遍，在原指令后加“**用本机双模型评审**”。默认只用当前 Agent。通用包约 61 KiB，不带权重或模型 SDK。额外评审需配置模型，意见不一致就停。
+
+一次实测里，首稿把工单标签写成了 `R32`。第二轮改成 `TICKET-R32`，再换一个没用过的号码也通过了。另一次，两名评审对同一条发布说明有分歧，系统留下了两份意见。[看实测和配置](docs/iterations.md)
+
 **新版全对，值得换吗？** 旧版也全对，就保留原版。只修好了原题，再换一份新材料试。旧题出了新错，先修复。[看两组同样多过 4 项检查、结论却不同的例子](docs/upgrade.md)
 
 想把几个技能合成一个新的，也用 `rsi-new`，附上原件即可。中途停了，在原指令后说“接着上次做”。只想知道哪里有问题，就在 `rsi-upgrade` 后加“先检查，别改”。
 
-[下载两个独立指令](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Commands.zip) · [升级旧安装](docs/agents.md#离线安装升级和备份) · [看实测](docs/command-checks.md) · [只用聊天框](docs/portable.md)
+[下载两个独立指令](https://github.com/mengmian404/skill-rsi/releases/download/v1.7.0/Skill-RSI-1.7.0-Commands.zip) · [升级旧安装](docs/agents.md#离线安装升级和备份) · [看实测](docs/command-checks.md) · [只用聊天框](docs/portable.md)
 
 通过 `npx` 安装的通用包，写成 `skill-rsi new` 和 `skill-rsi upgrade`。支持 [Agent Skills](https://agentskills.io/specification) 的客户端可以按自己的方式调用，详见[各客户端安装说明](docs/agents.md)。
 
@@ -49,10 +53,10 @@ RSI 指递归自我改进（Recursive Self-Improvement）。改进的对象也�
 
 **希望在技能列表里看到两个指令**，选下面一种方式。
 
-- 新安装可以[下载指令包](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Commands.zip)，解压后把 `rsi-new/` 和 `rsi-upgrade/` 放进客户端读取的技能目录。两个文件夹彼此独立，也可以只放一个。
-- 已有旧版，或想自动安装，可以[下载完整安装包](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Installer.zip)。解压后 Windows 双击 `Install-Windows.cmd`，其他系统在解压目录运行 `python -I -B -S install.py --shortcuts`。需要 Python 3.10+。安装器会备份原版，遇到改过的同名技能会停下。[查看迁移说明](docs/agents.md#离线安装升级和备份)
+- 新安装可以[下载指令包](https://github.com/mengmian404/skill-rsi/releases/download/v1.7.0/Skill-RSI-1.7.0-Commands.zip)，解压后把 `rsi-new/` 和 `rsi-upgrade/` 放进客户端读取的技能目录。两个文件夹彼此独立，也可以只放一个。
+- 已有旧版，或想自动安装，可以[下载完整安装包](https://github.com/mengmian404/skill-rsi/releases/download/v1.7.0/Skill-RSI-1.7.0-Installer.zip)。解压后 Windows 双击 `Install-Windows.cmd`，其他系统在解压目录运行 `python -I -B -S install.py --shortcuts`。需要 Python 3.10+。安装器会备份原版，遇到改过的同名技能会停下。[查看迁移说明](docs/agents.md#离线安装升级和备份)
 
-**习惯用 npx**，在项目目录运行下面这条命令，按提示选客户端。也可以[下载同样的通用包](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/skill-rsi-1.6.0.zip)。同一环境选一种安装方式即可。
+**习惯用 npx**，在项目目录运行下面这条命令，按提示选客户端。也可以[下载同样的通用包](https://github.com/mengmian404/skill-rsi/releases/download/v1.7.0/skill-rsi-1.7.0.zip)。同一环境选一种安装方式即可。
 
 ~~~sh
 npx skills add mengmian404/skill-rsi --skill skill-rsi
@@ -69,7 +73,7 @@ npx skills add mengmian404/skill-rsi --skill skill-rsi
 <details>
 <summary>用离线指令页生成一条能直接复制的指令</summary>
 
-打开完整安装包中的 `Start.html`。选新建或升级，填写任务，再选客户端接受的写法。页面在本地生成文本，刷新后清空。
+打开完整安装包中的 `Start.html`。选新建或升级，填写任务，再选客户端接受的写法。可以顺手设置轮数和评审方式。页面在本地生成文本，刷新后清空。
 
 ![离线指令页，可按客户端选择调用方式](docs/start.png)
 
@@ -88,6 +92,7 @@ npx skills add mengmian404/skill-rsi --skill skill-rsi
 | `cases.json` | 常规任务、边界情形、相邻请求和验收条件 |
 | `trials/轮次/packets/题号.zip` | 按需导出的原题和指定附件，只供本地试用，不含评分表和技能文件 |
 | `trials/轮次/REPORT.md` | 哪些用例通过、哪里失败、对照怎样做 |
+| `trials/轮次/panel.json` | 启用模型评审后保存的轮次、产物和逐项意见，仅留在本地记录中 |
 | `trials/轮次/技能名.zip` | 只含技能的本地压缩包。证据或试用不足会标为草稿，存在明确失败项时先修复 |
 
 例如，给开发者写更新说明时，只看提交标题会把发版前已撤回的功能写进去。只看两版代码的差异，又可能漏掉服务端试点。Skill RSI 会找出这类分歧，用能区分两种做法的任务试验，再决定保留哪些步骤。
@@ -121,13 +126,14 @@ v1.6.0 把“试用通过”和“建议换版”分开了。[复跑 7 组模拟
 
 ## 查看实现与测试
 
-[调研方法](skills/skill-rsi/references/search.md)　·　[如何融合与验证](skills/skill-rsi/references/fit.md)　·　[项目与试用记录](skills/skill-rsi/references/run.md)　·　[安装验收记录](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/installation-checks.json)
+[调研方法](skills/skill-rsi/references/search.md)　·　[如何融合与验证](skills/skill-rsi/references/fit.md)　·　[项目与试用记录](skills/skill-rsi/references/run.md)　·　[安装验收记录](https://github.com/mengmian404/skill-rsi/releases/download/v1.7.0/installation-checks.json)
 
 在仓库根目录可分别运行以下命令。测试使用临时目录和合成材料，无需调用付费模型。
 
 ~~~text
 python -I -B -S tests/test_fusion.py
 python -I -B -S tests/test_install.py
+python -I -B -S tests/test_iterations.py
 ~~~
 
 ## 有一道容易出错的题？

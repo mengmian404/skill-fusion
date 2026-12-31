@@ -16,7 +16,7 @@ import time
 from urllib.parse import quote, urlsplit, urlunsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
 RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}
@@ -134,7 +134,10 @@ def plan(b):
 
 def test_key(case, inputs):
     refs = {r: inputs.get("materials", {}).get(r) for r in case.get("files", [])}
-    return sha(canonical([case["prompt"], case["checks"], refs]))
+    values = [case["prompt"], case["checks"], refs]
+    if "exact" in case:
+        values.append(case["exact"])
+    return sha(canonical(values))
 
 
 def task_key(case, inputs):
@@ -167,6 +170,7 @@ def trial_memory(trial, lock):
     last = {"trial": trial.name, "outcome": "unfinished"}
     if plan:
         last["change"] = plan["change"][:160]
+    withheld = set()
     receipt = inside(trial, "receipt.json")
     if receipt.is_file():
         record = load(receipt)
@@ -176,8 +180,12 @@ def trial_memory(trial, lock):
                for k in ("lock.json", "results.json")):
             last.update(outcome=advice.get("decision", scores["state"]), reason=advice.get("reason", ""),
                         next=advice.get("next", ""), losses=advice.get("losses", []))
+            withheld = {r["id"] for r in load(inside(trial, "results.json"))["runs"]
+                        if r.get("withheld") is True and r["mode"] == "skip" and not r.get("baseline")}
     for case in old["cases"]:
-        seen.add(task_key(case, old))
+        if not (case["kind"] == "transfer" and case["id"] in withheld and
+                not inside(trial, "packets/" + case["id"] + ".zip").exists()):
+            seen.add(task_key(case, old))
         if (plan and case["id"] not in plan["focus"] and case["kind"] != "transfer") or case["id"] in last.get("losses", []):
             keep[test_key(case, old)] = case["id"]
     return dict(seen=sorted(seen), protected=keep, last=last)
@@ -199,6 +207,7 @@ def previous_info(previous):
 
 def start(a):
     check_name(a.name)
+    need(1 <= a.rounds <= 5, "rounds must be in 1..5")
     need(1 <= a.days <= 3650, "days must be in 1..3650")
     topic = (a.topic if a.topic is not None else Path(a.topic_file).read_text("utf-8-sig")).strip()
     need(topic, "topic is empty")
@@ -248,6 +257,7 @@ def start(a):
             prior = None
     b = dict(schema=1, version=VERSION, name=a.name, topic=topic, keywords=a.keywords, target=a.target,
              days=a.days, started=now(), previous=prev.name if prev else None, refresh_reason=reason, prior=prior)
+    b["round_limit"] = a.rounds
     if base:
         b["baseline"] = base
     elif prev and not a.refresh and old.get("baseline"):
@@ -323,6 +333,9 @@ def review(b, evidence, cases):
         checks = c.get("checks")
         need(isinstance(checks, list) and checks and all(map(string, checks)) and len(set(checks)) == len(checks),
              f"{c['id']}: list distinct observable checks")
+        if "exact" in c:
+            need(len(checks) == 1 and string(c["exact"]) and len(c["exact"].encode()) <= 16384,
+                 "exact needs one check and one nonempty UTF-8 target up to 16 KiB")
     need({"normal", "edge", "negative"} <= {c["kind"] for c in cases}, "cover normal, edge and negative prompts")
     if b.get("baseline") or "experiment" in e:
         plan = e.get("experiment")
@@ -540,7 +553,10 @@ def commit_trial(stage, target):
             time.sleep(delays[attempt])
 
 
-def freeze(p, retest=False):
+def freeze(p, retest=False, after_panel=False):
+    if not after_panel and not current(p):
+        need(not inside(p, "rounds/journal.json").exists(),
+             "automatic evaluation started; inspect the journal, use --refresh for a new comparison")
     content, files, warnings = data(p)
     name = content["brief"]["name"]
     latest = current(p)
@@ -719,6 +735,7 @@ def status(p):
     c = load(inside(p, "cases.json"))
     out = dict(project=str(p), name=b["name"], started=b["started"], previous=b["previous"],
                candidate=str(p / "candidate" / b["name"]), plan=str(p / "search.md"), action="research")
+    out["round_limit"] = b.get("round_limit", 3)
     if b.get("baseline"):
         out["baseline"] = str(baseline_copy(p, b["baseline"]))
         out["baseline_digest"] = b["baseline"]["digest"]
@@ -739,6 +756,8 @@ def status(p):
     inputs, files, _ = data(p)
     t = current(p)
     if t is None or load(inside(t, "lock.json"))["inputs"] != inputs:
+        if t is None and inside(p, "rounds/journal.json").is_file():
+            return panel_hold(p, out)
         return dict(out, action="freeze")
     verify(t, inputs)
     out.update(trial=str(t), results=str(t / "results.json"), action="test",
@@ -747,6 +766,11 @@ def status(p):
     if last:
         out["last_comparison"] = last
     sealed = inside(t, "receipt.json")
+    if not sealed.exists():
+        if inside(t, "rounds/journal.json").is_file():
+            return panel_hold(t, out)
+        if t.name == "t0001" and inside(p, "rounds/journal.json").is_file():
+            return panel_hold(p, out)
     if sealed.exists():
         receipt = load(sealed)
         for k, digest in receipt["digests"].items():
@@ -774,6 +798,12 @@ def status(p):
     return out
 
 
+def exact_match(text, target):
+    def normalized(value):
+        return value.replace("\r\n", "\n").removesuffix("\n")
+    return normalized(text) == normalized(target)
+
+
 def measure(t, run, c, artifacts):
     mode, actual, passed = run["mode"], run["actual"], run["passed"]
     need(mode in MODE and isinstance(passed, list), f"{c['id']}: verify test mode and passed")
@@ -789,6 +819,10 @@ def measure(t, run, c, artifacts):
         f = inside(t, rel)
         need(f.is_file() and f.stat().st_size, f"missing test artifact {rel}")
         artifacts[rel] = file_hash(f)
+    if mode != "skip" and "exact" in c:
+        need(actual.startswith("@") and f.stat().st_size <= 16384, "exact requires a saved text file up to 16 KiB")
+        need(passed == [exact_match(f.read_bytes().decode("utf-8-sig"), c["exact"])],
+             f"{c['id']}: recorded grade differs from the local exact check")
     return mode, passed
 
 
@@ -829,6 +863,11 @@ def evaluate(t, inputs, res):
         r = ids[key]
         fields(r, "note")
         mode, values = measure(t, r, c, artifacts)
+        if r.get("withheld"):
+            need(r["withheld"] is True and c["kind"] == "transfer" and mode == "skip"
+                 and not r.get("baseline") and not r["actual"].startswith("@")
+                 and not inside(t, "packets/" + key + ".zip").exists(),
+                 "only a skipped transfer task with no packet or prior output can be withheld")
         saved = r["actual"].startswith("@")
         if mode in {"isolated", "session"} and saved:
             live.add(c["kind"])
@@ -989,8 +1028,26 @@ def describe(inputs, res, counts, stats, checked, state, archive):
              f"近 {b['days']} 天有明确日期的条目为 {', '.join(counts['recent']) or '无'}，"
              f"其中用于保留做法的有 {', '.join(counts['retained_recent']) or '无'}。日期指下表所列事件，不代表方法首创时间。",
              "", "## 取舍", "", "|去向|动作及适用条件|材料|理由|测试|", "|---|---|---|---|---|"]
+    loop = stats["iteration"]
+    explanations = dict(round_limit="已达轮次上限", regression="出现新退步，先回看上一轮",
+                        no_progress="没有减少失败项", needs_evidence="需要补齐证据",
+                        target_met="已完成验收", check_grades="同一产物判分不一致，先核对",
+                        development_passed="常规检查已通过，已另测保留的新题",
+                        transfer_failed="最终新题出现失败", unchanged="改稿重复",
+                        call_limit="剩余请求额度不足以完成下一轮")
+    details = ["", "## 迭代记录", "", f"本次第 {loop['round']} 轮，自动上限 {loop['limit']} 轮。"
+               + ("按未通过的检查修订后继续。" if loop["proceed"] else explanations.get(loop["reason"], loop["reason"]) + "。")]
+    if stats.get("panel"):
+        v = stats["panel"]
+        details += ["", f"评审模型　{md(' / '.join(v['reviewers'])) or '未调用'}。共 {v['calls']} 次请求，{v['exact']} 道题由本机精确比对。"
+                    " [查看每轮产物、评分和模型记录](panel.json)",
+                    "模型名由服务返回。不同标识不保证底层权重或判断独立。"]
+        if v.get("worker"):
+            details.append(f"试做与改稿　{md(v['worker'])}。采用第 {v['selected']} 轮候选进行最终验收。")
+    pos = lines.index("## 取舍") - 1
+    lines[pos:pos] = details
     if stats.get("verdict"):
-        pos = lines.index("## 取舍") - 1
+        pos = lines.index("## 迭代记录") - 1
         lines[pos:pos] = verdict_lines(stats["verdict"], e.get("experiment"))
     for d in e["decisions"]:
         lines.append(f"|{ROUTES[d['route']]}|{md(d['rule'])}|{md(', '.join(d['from']))}|{md(d['why'])}|{md(', '.join(d.get('tests', [])))}|")
@@ -1074,19 +1131,64 @@ def pack(files, name):
     return data.getvalue()
 
 
-def finish(p):
+def panel_hold(directory, result):
+    journal = inside(directory, "rounds/journal.json")
+    record = load(journal)
+    return dict(result, action="inspect", panel_state=record["state"],
+                calls=len(record["calls"]), journal=str(journal))
+
+
+def round_plan(t, inputs, stats, state):
+    """Guide the host agent. A retry needs a reproducible defect and new work to do."""
+    limit = inputs["brief"].get("round_limit", 3)
+    need(type(limit) is int and 1 <= limit <= 5, "invalid round limit")
+    n = int(t.name[1:])
+    previous = inside(t.parent, f"t{n-1:04d}/receipt.json") if n > 1 else None
+    reason = "target_met" if state == "tested" else "needs_evidence" if state == "draft" else "repair"
+    if reason == "repair":
+        if any(SCORE_CONFLICT in msg for msg in stats["failures"]):
+            reason = "check_grades"
+        elif any(c["kind"] == "transfer" and msg.startswith(c["id"] + " / ")
+                 for c in inputs["cases"] for msg in stats["failures"]):
+            reason = "transfer_failed"
+        elif n >= limit:
+            reason = "round_limit"
+        elif previous and previous.is_file():
+            prior = load(previous)["result"]
+            if prior["state"] == "tested" or set(stats["failures"]) - set(prior["failures"]):
+                reason = "regression"
+            elif set(stats["failures"]) == set(prior["failures"]):
+                reason = "no_progress"
+    return dict(round=n, limit=limit, proceed=reason == "repair", reason=reason)
+
+
+def finish(p, panel=None):
     inputs, files, counts = data(p)
     t = current(p)
     need(t, "freeze before running trials")
     verify(t, inputs)
     if inside(t, "receipt.json").exists():
         return status(p)
+    if panel is None:
+        need(not inside(t, "rounds/journal.json").exists() and
+             (t.name != "t0001" or not inside(p, "rounds/journal.json").exists()),
+             "panel review in progress or stopped; inspect the journal and explicitly retest")
     res = load(inside(t, "results.json"))
     stats, digests, checked = evaluate(t, inputs, res)
     incomplete = (stats["skipped"] or stats["unverified"] or stats["uncovered"]
                   or not counts["anchored"] or not stats["practiced"])
     state = "revise" if stats["failures"] else "draft" if incomplete else "tested"
     history = load(inside(t, "lock.json")).get("history", {})
+    stats["iteration"] = round_plan(t, inputs, stats, state)
+    if panel is not None:
+        summary = panel["summary"]
+        if summary["mode"] == "automatic":
+            stats["iteration"] = dict(round=summary["rounds"], limit=summary["limit"],
+                                      proceed=False, reason=summary["stop"])
+        log = inside(t, "panel.json")
+        write(log, panel)
+        digests["panel.json"] = file_hash(log)
+        stats["panel"] = summary
     verdict = compare_versions(t, inputs, checked, stats, state, history, digests)
     if verdict:
         stats["verdict"] = verdict
@@ -1120,6 +1222,7 @@ def cli(argv=None):
     init.add_argument("--keywords", default="", help="public terms only, optionally English | 中文. Never defaults to the topic")
     init.add_argument("--root", help="custom workspace for this skill")
     init.add_argument("--days", type=int, default=14, help="recent local calendar days including today")
+    init.add_argument("--rounds", type=int, default=3, help="total attempts for this run, including the first (1 to 5)")
     init.add_argument("--baseline", help="save a validated local skill as a separate comparison copy")
     init.add_argument("--target", help="confirmed target environment or model label, if known")
     init.add_argument("--refresh", action="store_true", help="start a fresh sibling revision, retaining old evidence")

@@ -28,6 +28,17 @@ Agent 会比较原件，选择合适的做法，拿正常输入、容易出错�
 
 只想检查一下，就说“先只检查旧版，别改文件”。想接着上次做，就在原指令后说“接着做 chart-r2”。如果有多个同名项目，给出项目路径即可。
 
+## 调整轮数和评审方式
+
+默认由当前 Agent 自动试做，含初稿最多 3 轮。第一轮达标就停。输入“最多 1 轮”可只测首稿。两条指令都接受 1–5 轮。
+
+~~~text
+用 rsi-new 做一个工单分类技能，最多试做 2 轮。
+用 rsi-upgrade 改进 ./release-notes，用本机双模型评审。
+~~~
+
+第二条需要[先准备两个模型](iterations.md)。需要脚本或工具的技能由 Agent 实做，再评已有文本。两名评审意见不一就停，不会自行改用别的服务。
+
 ## 在哪里输入
 
 | 客户端接受的写法 | 新建 | 升级 |
@@ -39,10 +50,12 @@ Agent 会比较原件，选择合适的做法，拿正常输入、容易出错�
 
 以客户端实际显示的技能名和前缀为准。通用包也能写成 `/skill-rsi new` 或 `$skill-rsi upgrade`，前提是客户端支持该前缀。以上示例发给 Agent，终端只用来安装。
 
-[下载独立指令包](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Commands.zip) · [下载带离线指令页的安装包](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Installer.zip) · [只能聊天时用这段提示](portable.md)
+[下载独立指令包](https://github.com/mengmian404/skill-rsi/releases/download/v1.7.0/Skill-RSI-1.7.0-Commands.zip) · [下载带离线指令页的安装包](https://github.com/mengmian404/skill-rsi/releases/download/v1.7.0/Skill-RSI-1.7.0-Installer.zip) · [只能聊天时用这段提示](portable.md)
 
 ## English
 
 Use `rsi-new` to turn a goal or several reference skills into one new skill. Use `rsi-upgrade` to improve one named original and test both versions with the same inputs. You can ask for “review only” or “continue the previous project” in the same request.
+
+The default is up to three rounds. Add “at most two rounds” or “use two local reviewers” to the same prompt. [Set up optional model review](iterations.md#english).
 
 Use your client’s skill picker or prefix. The standalone package exposes `rsi-new` and `rsi-upgrade`. The portable package takes `skill-rsi new` and `skill-rsi upgrade`. Send these prompts to your agent. [Installation guide](agents.md#english)

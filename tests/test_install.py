@@ -413,6 +413,82 @@ class Installer(unittest.TestCase):
             self.upgrade(app)
         self.assertEqual(files(self.home), before)
 
+    def v160_pair(self, alternate=False):
+        app, previous = self.make_legacy(alternate)
+        parent = previous.parent
+        previous.rename(self.base / "fixture")
+        app.V160_COMMANDS = {}
+        for name in ("rsi-new", "rsi-upgrade"):
+            folder = parent / name
+            shutil.copytree(self.src, folder, ignore=shutil.ignore_patterns(
+                "local_models.py", "iterate.py", "rounds.md"))
+            (folder / "SKILL.md").write_bytes(("previous " + name).encode())
+            app.V160_COMMANDS[name] = files(folder)
+            self.assertEqual(set(app.V160_COMMANDS[name]), set(app.V160))
+        return app, parent
+
+    def test_v160_stays_in_command_mode_with_backup(self):
+        app, parent = self.v160_pair(alternate=True)
+        before = files(parent)
+        self.assertIn("would upgrade 1.6.0", self.upgrade(app, True))
+        self.assertEqual(files(parent), before)
+        self.assertIn("Upgraded 1.6.0", self.upgrade(app))
+        self.assertEqual({f.name for f in parent.iterdir()}, set(app.V160_COMMANDS))
+        for verb in app.SHORTCUTS:
+            self.assertEqual(files(parent/("rsi-"+verb)), app.digest_files(app.shortcut_files(verb)))
+        backup, = parent.parent.glob("skill-rsi-backup-1.6.0-*")
+        self.assertEqual(files(backup), before)
+        self.assertIn("Already installed", self.upgrade(app))
+        self.assertFalse(self.dst.exists())
+
+    def test_v160_modified_support_file_prevents_either_change(self):
+        app, parent = self.v160_pair()
+        (parent/"rsi-upgrade/references/fit.md").write_text("my changes")
+        before = files(self.home)
+        for check in (True, False):
+            with self.assertRaisesRegex(app.InstallError, "conflict"):
+                self.upgrade(app, check)
+            self.assertEqual(files(self.home), before)
+
+    def test_v160_both_commands_restored_on_second_failure(self):
+        app, parent = self.v160_pair()
+        before = files(self.home)
+        original = Path.rename
+        def fail(p, dest):
+            if dest == parent/"rsi-upgrade" and p.parent.name.startswith(".rsi-stage-"):
+                raise PermissionError("busy")
+            return original(p, dest)
+        with patch.object(Path, "rename", fail), self.assertRaises(PermissionError):
+            self.upgrade(app)
+        self.assertEqual(before, files(self.home))
+
+    def test_v160_portable_keeps_mode(self):
+        app, target = self.make_legacy()
+        app.V160, app.LEGACY = app.LEGACY, {}
+        self.assertIn("Upgraded 1.6.0", self.upgrade(app))
+        self.assertEqual(files(target), files(self.src))
+        backup, = target.parent.parent.glob("skill-rsi-backup-1.6.0-*")
+        self.assertEqual(files(backup/NAME), app.V160)
+        self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_v160_mixed_versions_only_move_the_old_one(self):
+        app, parent = self.v160_pair()
+        (parent/"rsi-new").rename(self.base/"old-new")
+        app.write_stage(parent/"rsi-new", app.shortcut_files("new"))
+        before = files(parent/"rsi-new")
+        self.assertIn("1 unchanged", self.upgrade(app))
+        self.assertEqual(files(parent/"rsi-new"), before)
+        backup, = parent.parent.glob("skill-rsi-backup-1.6.0-*")
+        self.assertEqual({p.name for p in backup.iterdir()}, {"rsi-upgrade"})
+
+    def test_v160_collision_in_other_skill_root_stops(self):
+        app, parent = self.v160_pair()
+        shutil.copytree(parent/"rsi-upgrade", self.home/".agents/skills/rsi-upgrade")
+        before = files(self.home)
+        with self.assertRaisesRegex(app.InstallError, "another skills folder"):
+            self.upgrade(app)
+        self.assertEqual(files(self.home), before)
+
     def old_pair(self):
         # Simulate a stock v1.4.0 installation using offline fixtures.
         app, previous = self.make_legacy()

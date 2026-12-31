@@ -2,7 +2,9 @@
 
 [指令示例](commands.md) · [安装测试](compatibility.md) · [English](#english) · [上一版记录](https://github.com/mengmian404/skill-rsi/blob/v1.5.0/docs/command-checks.md)
 
-用实际安装的 v1.6.0 在空工作区重跑改名前的更新说明案例。沿用相同的来源快照、输入和验收条件。三个项目共 17 道题，核对了输出和压缩包。项目名、脚本与测试数据均为示例。
+v1.7.0 新增了[自动修订与两个本地模型的实测](iterations.md#本地实测)。下面是另一组保留旧任务的回归检查。
+
+用实际安装的 v1.7.0 在空工作区重跑改名前的更新说明案例。沿用相同的来源快照、输入和验收条件。三个项目共 17 道题，核对了输出和压缩包。项目名、脚本与测试数据均为示例。
 
 | 指令 | 输入与检查项 | 实际结果 |
 | --- | --- | --- |
@@ -16,7 +18,7 @@
 
 ## 版本建议的单独测试
 
-上面的 17 道题沿用旧工作区格式，验证现有功能。新加的版本建议用[另七组模拟数据](upgrade.md)验证。同样是候选全部通过，持平、只修好原题、修好原题且在新题上复现三种情况分别得到保留原版、暂不能判断和本轮建议采用候选。记录中的执行模式是测试输入，不能当成独立模型试验。
+上面的 17 道题沿用旧工作区格式，验证现有功能。v1.6.0 引入的版本建议用[另七组模拟数据](upgrade.md)验证。同样是候选全部通过，持平、只修好原题、修好原题且在新题上复现三种情况分别得到保留原版、暂不能判断和本轮建议采用候选。记录中的执行模式是测试输入，不能当成独立模型试验。
 
 ## 验证范围
 
@@ -25,4 +27,4 @@
 
 ## English
 
-In a clean workspace, `rsi-new` created a release notes skill and resumed after the first of four cases. `rsi-upgrade` kept the four existing results and retained audience details in two new rollout cases. A second `rsi-new` project combined two sources across seven cases. All three artifacts matched the previous version byte for byte. This replay used fixed inputs, local tools and one session. Six explicit loading checks stopped before inference. Automatic routing and independent model performance remain untested.
+In a clean workspace, `rsi-new` created a release notes skill and resumed after the first of four cases. `rsi-upgrade` kept the four existing results and retained audience details in two new rollout cases. A second `rsi-new` project combined two sources across seven cases. All three artifacts matched the previous version byte for byte. This replay used fixed inputs, local tools and one session. Six explicit loading checks stopped before inference. Automatic routing remains untested. See the separate [two-model trials](iterations.md#english).
