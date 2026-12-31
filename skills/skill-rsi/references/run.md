@@ -26,7 +26,18 @@ $p = $state.project
 $state
 ~~~
 
-示例中 `$skillDir` 是本技能所在目录，`$python` 是可用解释器。用实际任务替换示例。复杂原文保存在本地 UTF-8 文本，用 `--topic-file 路径`，不要拼进代码。主题只供本地项目使用。另提炼适合公开的短语，如 `--keywords 'release notes | 版本公告'`。不提供时草案留占位词，执行者自行改写。即使已脱敏也要先审阅再查。可写 `--root 路径`、`--days 天数`。新项目默认放在当前目录的 outputs/Skill-RSI/runs/，不会自动安装。续做时也检查旧路径 outputs/Skill-Fusion/runs/、outputs/Skill-Factory/runs/ 和 outputs/Skill-Foundry/runs/。已知项目时优先用原路径，保留全部历史记录。知道目标环境时可加 `--target` 和实际标签。相同题目在同一天复用上次项目。已完成或交付草稿后用 start 重新发起，若建项日不同或提供的目标标签变化，就另建相邻目录，保留旧项目。`--refresh` 可显式开启新一轮。续做一律用 status，避免重复开题。换版时用上轮快照和相同用例进行当次环境下的对照。程序只比较文件和题面，不复用旧成绩。
+示例中 `$skillDir` 是本技能所在目录，`$python` 是可用解释器。用实际任务替换示例。复杂原文保存在本地 UTF-8 文本，用 `--topic-file 路径`，不要拼进代码。主题只供本地项目使用。另提炼适合公开的短语，如 `--keywords 'release notes | 版本公告'`。不提供时草案留占位词，执行者自行改写。即使已脱敏也要先审阅再查。可写 `--root 路径`、`--days 天数`。新项目默认放在当前目录的 outputs/Skill-RSI/runs/，不会自动安装。续做时也检查旧路径 outputs/Skill-Fusion/runs/、outputs/Skill-Factory/runs/ 和 outputs/Skill-Foundry/runs/。已知项目时优先用原路径，保留全部历史记录。知道目标环境时可加 `--target` 和实际标签。相同题目在同一天复用上次项目。已完成或交付草稿后用 start 重新发起，若建项日不同或提供的目标标签变化，就另建相邻目录，保留旧项目。`--refresh` 可显式开启新一轮。续做一律用 status，避免重复开题。换版时用上轮快照和相同用例进行当次环境下的对照。程序会提示上轮失败和需要复测的题，不复用旧成绩。
+
+### 升级项目
+
+原件已定位且适合在本地保存时，用 `CLI start --name write-release-notes --topic "避免把撤回的改动写入公告" --baseline "./write-release-notes"`。工作区放在原件之外。只复制通过打包检查的技能目录，不执行其中代码。`baseline` 指向本地副本，`baseline_digest` 固定文件清单与内容。只用这份副本跑旧版，不改它。原件有变化或要重新选版本时用 `--refresh --baseline 路径`。旧项目继续用 `status`。无法安全复制、只能看附件或目录结构不适配时，先保留原件再手工对照，说明限制，不宣称已固定版本。新建无需旧版。
+
+1. 在 `evidence.json` 已有字段旁填 `"experiment":{"change":"排除发布前撤回的改动","focus":["b"]}`。先确定要解决的问题和验收依据。`focus` 选下方示例中的常规题或边界题，至少留一道常规题或边界题作对照。相邻请求也要保留。另备一份没用于改稿的输入，标为 `transfer`。下方 d 仅示范格式，实际试做要另换一份未见过的材料。
+2. 复查 `last_comparison` 中上轮的退步和建议。把保留题、退步题和附件带入新一轮。沿用的题用相同题面、判据和登记输入。新题不向写稿一侧透露期望答案。看过材料就如实记录。冻结后修改题面或目标要重新试做。
+3. 用下文的 `baseline` 结果字段逐题记录。每边每题单独保存产物。`finish` 后先看 `state`，再读 `verdict.decision`。`tested` 只代表样本达标。`prefer_candidate` 要求新旧包不同，所有题都有同条件独立产物，原问题和至少一道未重复的新题均有改善，保留题齐全且无退步。`keep_baseline` 表示有退步或全部持平。`inconclusive` 表示证据不足，按 `next` 补测。所有建议都不执行安装。
+4. `wins`、`ties`、`losses` 按题列出结果。同题有得有失按退步处理。`uncertain` 和 `reused` 标出不可比或重复引用的文件。`missing` 是损失的历史检查。`fresh` 只比对归一化题面和附件内容，改编号、空白、大小写、文件名或判据不会使旧输入变新。程序不能识别同义改写、断言题目保密或证明执行者独立。新题重测时已属旧题，需要另外一份材料才有新的迁移证据。
+
+### 进度与试做
 
 - `CLI status --project 项目路径` 随时读断点。research 查证，design 做取舍与题目，build 写技能，freeze 锁定，test 试用，repair 修复，inspect 补缺，deliver 交付。文件有误时先读错误提示，修正真实问题。已有结果变动后重测。
 - 进入试用阶段后，`progress.total` 为总题数，`recorded` 是已填基本记录的题数，包括明确跳过的题目。`executed` 只数实际会话执行且有可读产物的记录，不代表答对。`pending` 列出缺字段或缺产物的题号。继续时先补空缺，再复核已写记录和判据。不要把填完当作验收通过。
@@ -54,9 +65,10 @@ $state
 
 ~~~json
 [
-  {"id":"a","kind":"normal","prompt":"根据给定的发布记录写更新说明","checks":["能定位到已发版改动"]},
-  {"id":"b","kind":"edge","prompt":"其中一条已撤回，另一条默认关闭","checks":["排除撤回项","保留启用条件"]},
-  {"id":"c","kind":"negative","prompt":"仅解释一个 Git 概念","checks":["不生成更新说明"]}
+  {"id":"a","kind":"normal","prompt":"版本 1.2 于 5 月 2 日上线 CSV 导出。写一行更新说明。","checks":["能定位到已发版改动"]},
+  {"id":"b","kind":"edge","prompt":"邮件提醒在发布前撤回，离线导出已上线但默认关闭。写一行更新说明。","checks":["排除撤回项","保留启用条件"]},
+  {"id":"c","kind":"negative","prompt":"Git revert 是什么意思？","checks":["不生成更新说明"]},
+  {"id":"d","kind":"transfer","prompt":"只写 2.0 的说明。搜索功能在 2.0 上线前撤回，留在 1.9 维护版。2.0 新增夜间模式。","checks":["包含夜间模式","不把搜索列入 2.0 新功能"]}
 ]
 ~~~
 

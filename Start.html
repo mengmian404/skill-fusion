@@ -78,7 +78,7 @@ aside h2{flex-wrap:wrap;gap:9px}
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none">
 <rect width="36" height="36" rx="10" fill="#214acc"/><g stroke="white" stroke-width="2.5" stroke-linecap="round">
 <path d="M27 13a10 10 0 0 0-18 0M9 23a10 10 0 0 0 18 0M9 8v5h5M27 28v-5h-5"/><path d="M15 18h6"/></g></svg>
-Skill RSI <span class="en">mengmian404</span></div><span class="version">v1.5.0</span></nav>
+Skill RSI <span class="en">mengmian404</span></div><span class="version">v1.6.0</span></nav>
 <header><h1>新建技能，<span>还是升级旧技能？</span></h1><p>写下想做的事，把指令复制给你的 Agent。没装技能也能用，调用方式选“直接粘贴”。</p></header>
 <div class="layout">
 <section class="entry" aria-label="输入任务">
@@ -130,9 +130,9 @@ const modes = {
     prompt:'创建一个独立的新技能。读完给定材料，调研同类做法和失败案例。若有多个参考技能，比较分歧，解释取舍，保留原件。缺少指定材料时先向我索取。'
   },
   upgrade: {
-    label:'旧技能在哪？想改什么？', detail:'给出技能名称、路径或附件。保留原版，用同一组题比较新旧结果。',
+    label:'旧技能在哪？想改什么？', detail:'保留原版，同题比较，再用新材料检查一次。报告会说明是否值得换。',
     samples:{补漏:'./chart，检查只有一次测量时会不会编造误差线。',减少误报:'./release-notes，排除发版前撤回的功能，保留灰度范围。',先检查:'./chart，先只检查旧版，列出会出错的例子，暂时别改。'},
-    prompt:'升级指定的旧技能。读不到原件时请我提供。保留原版，先试出问题再另存改进版。用同样的条件和题目比较两版，列出改善、持平、退步和未测项。没有实际改进就说明原因。'
+    prompt:'升级指定的旧技能。读不到原件时请我提供。保留原版，先试出问题再另存改进版。用同样的条件和题目比较两版，列出改善、持平、退步和未测项。再用一份没参与改稿的材料重测。原版能做对的事不能退步。分开说新版是否达标、是否值得换，证据不足时说清楚。'
   }
 }
 const verbs = [...document.querySelectorAll('input[name=mode]')]

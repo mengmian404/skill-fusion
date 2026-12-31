@@ -23,7 +23,7 @@ shift
 goto options
 :parsed
 set "RESULT=2"
-echo Skill RSI 1.5.0 - rsi-new and rsi-upgrade
+echo Skill RSI 1.6.0 - rsi-new and rsi-upgrade
 echo Installs two standalone skills and backs up unmodified earlier releases.
 echo Shared user skills folder by default. See README.md for client-specific folders.
 if not exist "%SCRIPT%" goto incomplete

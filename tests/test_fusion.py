@@ -671,6 +671,300 @@ class Workflow(unittest.TestCase):
         self.assertEqual(r["retained_origins"],1)
 
 
+class UpgradeDecision(unittest.TestCase):
+    """Synthetic record fixtures only. No statements about model quality."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="upgrade 比较 ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.original = self.root / "original/receipts"
+        self.doc = "---\nname: receipts\ndescription: Check receipts.\n---\nVerify dates.\n"
+        write(self.original/"SKILL.md", self.doc)
+        write(self.original/"references/old.txt", "private baseline")
+        self.args = ["start", "--topic", "Check amounts", "--root", str(self.root/"runs"),
+                     "--name", "receipts", "--baseline", str(self.original)]
+        self.first = f.cli(self.args)
+        self.change = "Correct local tax amounts"
+        self.setup_round(self.first)
+
+    def setup_round(self, info):
+        self.p = Path(info["project"])
+        self.c = self.p/"candidate/receipts"
+        write(self.c/"SKILL.md", self.doc + "Check tax.\n")
+        self.ev = dict(search=[dict(where="local", how="local", query="fixture", note="test")],
+                       sources=[dict(id="src", kind="practice", origin="fixture", who="test", at="test",
+                                     url="https://example.org/test", note="synthetic")],
+                       decisions=[{"route":"core", "from":["src"], "rule":"tax", "why":"fix", "tests":["tax"]}],
+                       gaps=[], experiment=dict(change=self.change, focus=["tax"]))
+        self.cases = [dict(id=k, kind=kind, prompt="request "+k, checks=["amount correct", "no side effects"])
+                      for k,kind in (("dates","normal"), ("tax","edge"), ("skip","negative"), ("new","transfer"))]
+
+    def freeze(self, again=False):
+        write(self.p/"cases.json", self.cases)
+        write(self.p/"evidence.json", self.ev)
+        trial = f.freeze(self.p, retest=again)
+        self.t = Path(trial["trial"])
+        self.v = read(self.t/"results.json")
+        self.v.update(environment="fixture", comparison="synthetic, no agents")
+        self.rows = {}
+        for row in self.v["runs"]:
+            k = row["id"]
+            self.rows[k] = row
+            for side in ("old", "new"):
+                path = "artifacts/"+k+"-"+side+".txt"
+                write(self.t/path, "test "+k+" "+side)
+                data = dict(mode="isolated", actual="@"+path, passed=[True, True])
+                if side == "old":
+                    data["passed"][0] = k not in ("tax", "new")
+                    row["baseline"] = data
+                else:
+                    row.update(**data, same_conditions=True, note="test fixture")
+        return trial
+
+    def outcome(self, decision="inconclusive", state="tested"):
+        write(self.t/"results.json", self.v)
+        r = f.finish(self.p)
+        self.assertEqual(r["state"], state)
+        self.assertEqual(r["verdict"]["decision"], decision)
+        self.assertEqual(r, f.status(self.p))
+        return r["verdict"]
+
+    def test_pin_copy_is_private_and_separate(self):
+        before = Path(self.first["baseline"])
+        self.assertEqual(self.first, f.cli(self.args))
+        self.assertTrue((before/"references/old.txt").is_file())
+        self.assertNotIn(str(self.original), str(read(self.p/"brief.json")))
+        write(self.original/"SKILL.md", self.doc+"external edit\n")
+        self.assertEqual((before/"SKILL.md").read_text(), self.doc)
+        with self.assertRaisesRegex(ValueError, "different baseline"):
+            f.cli(self.args)
+        self.freeze()
+        self.outcome("prefer_candidate")
+        with zipfile.ZipFile(f.status(self.p)["zip"]) as bundle:
+            self.assertEqual(bundle.namelist(), ["receipts/SKILL.md"])
+        self.assertIn("external edit", (self.original/"SKILL.md").read_text())
+
+    def test_baseline_never_becomes_a_workspace(self):
+        with self.assertRaisesRegex(ValueError, "outside"):
+            f.cli(self.args+["--root",str(self.original/"runs")])
+        self.assertFalse((self.original/"runs").exists())
+
+    def test_changed_baseline_cannot_pass(self):
+        self.freeze()
+        write(Path(self.first["baseline"])/"SKILL.md", self.doc+"tamper\n")
+        for action in (f.finish, f.status, f.freeze):
+            with self.assertRaisesRegex(ValueError, "baseline changed"):
+                action(self.p)
+
+    def test_invalid_plan_before_freeze(self):
+        for choice in ([], ["ghost"], ["skip"], ["new"], ["tax","dates"], ["tax","tax"], "tax", [[]]):
+            with self.subTest(focus=choice), self.assertRaisesRegex(ValueError, "focus"):
+                self.ev["experiment"]["focus"] = choice
+                self.freeze()
+        self.ev.pop("experiment")
+        with self.assertRaises(ValueError):
+            self.freeze()
+        self.assertIsNone(f.current(self.p))
+
+    def test_goal_post_move_requires_retest(self):
+        self.freeze()
+        self.ev["experiment"]["focus"] = ["dates"]
+        write(self.p/"evidence.json", self.ev)
+        self.assertEqual(f.status(self.p)["action"], "freeze")
+        with self.assertRaises(ValueError):
+            f.finish(self.p)
+
+    def test_gain_needs_a_second_distinct_task(self):
+        self.freeze()
+        v = self.outcome("prefer_candidate")
+        self.assertEqual(v["wins"], ["tax","new"])
+        self.assertEqual(v["stable"], ["dates","skip"])
+        self.assertEqual(v["ties"], ["dates","skip"])
+        self.assertEqual(v["fresh"], ["new"])
+        report = (self.t/"REPORT.md").read_text("utf8")
+        self.assertTrue(all(k in report for k in ("版本建议", self.change, "tax, new", "dates, skip")))
+        self.assertEqual(f.finish(self.p)["verdict"], v)
+
+    def test_equal_output_distinct_files_only_ties(self):
+        self.freeze()
+        for k, row in self.rows.items():
+            row["baseline"]["passed"] = [True,True]
+            write(self.t/row["baseline"]["actual"][1:], "test "+k+" new")
+        v = self.outcome("keep_baseline")
+        self.assertEqual(set(v["ties"]), set(self.rows))
+        self.assertEqual(f.status(self.p)["pairs"], [])
+
+    def test_identical_file_with_conflicting_grades(self):
+        self.freeze()
+        self.rows["tax"]["baseline"]["actual"] = self.rows["tax"]["actual"]
+        self.outcome(state="revise")
+
+    def test_only_one_fix(self):
+        self.freeze()
+        self.rows["new"]["baseline"]["passed"] = [True,True]
+        self.assertEqual(self.outcome()["wins"], ["tax"])
+
+    def test_only_an_unrelated_win(self):
+        self.freeze()
+        self.rows["tax"]["baseline"]["passed"] = [True,True]
+        self.assertEqual(self.outcome()["wins"], ["new"])
+
+    def test_no_transfer_not_a_victory(self):
+        self.cases.pop()
+        self.freeze()
+        self.assertEqual(self.outcome()["fresh"], [])
+
+    def test_same_input_renamed_and_rescored(self):
+        self.cases[-1].update(prompt="  REQUEST    Tax  ",checks=["changed check", "units"])
+        self.freeze()
+        self.assertEqual(self.outcome()["fresh"], [])
+
+    def test_attachment_renaming_does_not_count(self):
+        for i in (1,3):
+            path = f"inputs/{i}.txt"
+            write(self.p/path, "42.00 tax")
+            self.cases[i].update(prompt="check this receipt", files=[path])
+        self.freeze()
+        self.assertEqual(self.outcome()["fresh"], [])
+
+    def test_different_input_material_can_transfer(self):
+        for i in (1,3):
+            path = f"inputs/{i}.txt"
+            write(self.p/path, f"{i}.00 tax")
+            self.cases[i].update(prompt="check this receipt", files=[path])
+        self.freeze()
+        self.outcome("prefer_candidate")
+
+    def test_missing_baseline_never_a_win(self):
+        self.freeze()
+        self.rows["skip"]["baseline"] = None
+        self.assertEqual(self.outcome()["uncertain"], ["skip"])
+
+    def test_partial_cannot_win(self):
+        self.freeze()
+        self.rows["new"].update(mode="skip", actual="not run", passed=[])
+        self.outcome(state="draft")
+
+    def test_different_conditions(self):
+        self.freeze()
+        self.rows["dates"]["same_conditions"] = False
+        self.outcome()
+
+    def test_session_not_a_win(self):
+        self.freeze()
+        for row in self.rows.values():
+            row["mode"] = row["baseline"]["mode"] = "session"
+        self.assertEqual(len(self.outcome()["uncertain"]), 4)
+
+    def test_two_selected_files_must_be_distinct(self):
+        self.freeze()
+        self.rows["dates"]["baseline"]["actual"] = self.rows["dates"]["actual"]
+        self.assertEqual(self.outcome()["uncertain"], ["dates"])
+
+    def test_reused_artifact_cannot_support_a_second_win(self):
+        self.freeze()
+        self.rows["new"]["actual"] = self.rows["tax"]["actual"]
+        self.assertEqual(self.outcome()["reused"], ["new"])
+
+    def test_same_package_not_improvement(self):
+        write(self.c/"SKILL.md", self.doc)
+        write(self.c/"references/old.txt", "private baseline")
+        self.freeze()
+        self.assertIn("相同", self.outcome()["reason"])
+
+    def test_more_wins_do_not_cancel_a_loss(self):
+        self.freeze()
+        self.rows["dates"]["passed"][1] = False
+        v = self.outcome("keep_baseline","revise")
+        self.assertEqual(v["losses"], ["dates"])
+        self.assertNotIn("zip", f.status(self.p))
+
+    def test_a_gain_and_a_loss_on_one_task(self):
+        self.freeze()
+        self.rows["tax"]["passed"][1] = False
+        v = self.outcome("keep_baseline","revise")
+        self.assertNotIn("tax", v["wins"])
+        self.assertIn("tax", v["losses"])
+
+    def test_identical_freeze_reuses_outcome(self):
+        self.freeze()
+        self.outcome("prefer_candidate")
+        self.assertTrue(f.freeze(self.p)["reused"])
+        new = self.freeze(again=True)
+        self.assertEqual(new["last_comparison"]["outcome"], "prefer_candidate")
+        self.assertEqual(self.outcome()["fresh"], [])
+
+    def test_renamed_prior_input_is_not_fresh(self):
+        self.freeze()
+        self.outcome("prefer_candidate")
+        self.cases[-1]["id"] = "fresh"
+        self.freeze()
+        self.rows["fresh"]["baseline"]["passed"][0] = False
+        self.assertEqual(self.outcome()["fresh"], [])
+
+    def test_new_revision_preserves_failed_checks(self):
+        self.freeze()
+        self.rows["tax"]["passed"][1] = False
+        self.outcome("keep_baseline","revise")
+        info = f.cli(self.args + ["--refresh"])
+        self.assertEqual(info["last_comparison"]["losses"], ["tax"])
+        self.setup_round(info)
+        self.cases[1]["checks"][1] = "weaker alternative"
+        self.cases[-1]["prompt"] = "distinct receipt"
+        self.freeze()
+        self.assertEqual(self.outcome()["missing"], ["tax"])
+
+    def test_reintroducing_old_test_recovers(self):
+        self.freeze()
+        self.outcome("prefer_candidate")
+        self.cases[0].update(prompt="different control")
+        self.cases[-1].update(prompt="next receipt")
+        self.freeze()
+        self.assertEqual(self.outcome()["missing"], ["dates"])
+        self.cases.extend([dict(self.cases[0],id="restored",prompt="request dates")])
+        self.cases[-2].update(prompt="third receipt")
+        self.freeze()
+        self.outcome("prefer_candidate")
+
+    def test_changed_memory_detected(self):
+        self.freeze()
+        lock = read(self.t/"lock.json")
+        lock["history"]["seen"] = ["fake"]
+        write(self.t/"lock.json",lock)
+        with self.assertRaisesRegex(ValueError, "lock mismatch"):
+            f.finish(self.p)
+
+    def test_regular_new_skill_has_no_upgrade_requirements(self):
+        plain = f.cli(self.args[:-2]+["--root",str(self.root/"plain")])
+        self.setup_round(plain)
+        self.ev.pop("experiment")
+        self.freeze()
+        for row in self.rows.values():
+            row["baseline"] = None
+        write(self.t/"results.json", self.v)
+        r = f.finish(self.p)
+        self.assertNotIn("verdict", r)
+        self.assertEqual(r["state"], "tested")
+
+    def test_unpinned_baseline_keeps_legacy_pairs(self):
+        self.setup_round(f.cli(self.args[:-2]+["--root",str(self.root/"unbound")]))
+        self.ev.pop("experiment")
+        self.freeze()
+        self.outcome()
+        self.assertEqual(len(f.status(self.p)["pairs"]), 4)
+
+    def test_identical_winning_artifacts_under_new_names(self):
+        self.freeze()
+        for side in ("new", "old"):
+            write(self.t/f"artifacts/new-{side}.txt", "test tax "+side)
+        self.assertEqual(self.outcome()["reused"], ["new"])
+
+    def test_old_behavior_needs_its_own_input(self):
+        self.cases[0]["prompt"] = self.cases[1]["prompt"]
+        self.freeze()
+        self.assertIn("相同输入", self.outcome()["reason"])
+
+
 class MultipleDocuments(unittest.TestCase):
     def doc(self,repo,text,cut=False):
         data=text.encode()

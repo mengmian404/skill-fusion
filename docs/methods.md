@@ -4,6 +4,12 @@
 
 本轮登记 25 条材料，含 1 条本地观察和 1 条社区线索。其余 23 条按作者团队或同一实践归为 15 组。这里记录决定实现的取舍。检索以公开可查证的中英文材料为主，没有覆盖所有社区。
 
+## 同题都通过，还要不要换版
+
+以写更新说明为例，原版和新版都没有把撤回的功能写进公告，说明两版都能应付这份材料。要判断修改是否有用，还得找到它修好的错误，并用另一份材料再试。v1.6.0 增加了[单独的版本建议和七组复现样例](upgrade.md)。
+
+这次参考了 Justin Wetch 的 [Skill RSI 评测设计](https://github.com/justinwetch/Skill-RSI/blob/6c5c004becd31c98771275385fd56946d5506d47/docs/HOW_IT_WORKS.md)。我们沿用了分开测试原有行为和本轮目标、保留失败线索的思路，具体判断按本项目的逐项检查独立实现。当前 Agent 负责试做，脚本不发起模型调用。
+
 ## 怎样找到值得借鉴的做法
 
 - [GBSOSS 的 skill-from-masters](https://github.com/GBSOSS/skill-from-masters/blob/dd4d1cd393652d8299ee8c641c254951a2e51561/skill-from-masters/SKILL.md) 从实践者和反例出发。[Vercel Labs 的 find-skills](https://github.com/vercel-labs/skills/blob/69d73634c66af94d1a381dac31bc01a2908834da/skills/find-skills/SKILL.md) 把问题拆成领域、动作和候选来源。Skill RSI 也先查有实际交付物的作者。榜单和转发可以发现人选，采用前要打开原文、样例或执行记录。
@@ -29,4 +35,4 @@
 
 小红书站内检索了 `skill-creator`，阅读了[兰松子关于评测盲区的笔记](https://www.xiaohongshu.com/explore/6addbc9700000000330343d1)。页面仅显示编辑于 12 月 20 日，首次发布时间未知，作为测试问题的线索。X 通过公开索引定位并直接核读作者文章。两处都没有推断全站流行度，原帖可能需要平台登录。
 
-近 14 个本地自然日为 2026 年 12 月 16 日至 29 日。本期能核对日期的有一篇预印本、一次 SGLang 合并和三处文件提交（find-skills、Pioneer、sandiiarov）。文件改动日期不能证明某个方法刚被发明或被广泛采用。另向前查 90 天和更早的原始做法。
+以下是当时的检索范围。近 14 个本地自然日为 2026 年 12 月 16 日至 29 日。本期能核对日期的有一篇预印本、一次 SGLang 合并和三处文件提交（find-skills、Pioneer、sandiiarov）。文件改动日期不能证明某个方法刚被发明或被广泛采用。另向前查 90 天和更早的原始做法。

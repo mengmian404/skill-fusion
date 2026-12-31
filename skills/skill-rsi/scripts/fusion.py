@@ -16,7 +16,7 @@ import time
 from urllib.parse import quote, urlsplit, urlunsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 SLUG = re.compile("[a-z0-9]+(?:-[a-z0-9]+)*")
 RESERVED = re.compile(r"(?:aux|nul|con|prn|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 ROUTES = {"core": "正文", "reference": "按需参考", "script": "程序", "drop": "舍弃", "probe": "待验证"}
@@ -137,6 +137,52 @@ def test_key(case, inputs):
     return sha(canonical([case["prompt"], case["checks"], refs]))
 
 
+def task_key(case, inputs):
+    """Renaming a task, attachment or check does not make it an unseen input."""
+    refs = sorted({inputs.get("materials", {})[k] for k in case.get("files", [])})
+    return sha(canonical([" ".join(case["prompt"].casefold().split()), refs]))
+
+
+def baseline_copy(project, meta):
+    check_name(meta["name"])
+    path = inside(project, "baseline/" + meta["name"])
+    files = read_candidate(path, meta["name"])
+    need(sha(canonical(manifest(files))) == meta["digest"],
+         "baseline changed; inspect the local copy and start a fresh comparison with --refresh --baseline")
+    return path
+
+
+def record_key(inputs, memory):
+    return sha(canonical([inputs, memory] if memory is not None else inputs))
+
+
+def trial_memory(trial, lock):
+    """Keep input fingerprints, protected checks and a short hint. Never reuse a score."""
+    old, history = lock["inputs"], lock.get("history")
+    need(lock["digest"] == record_key(old, history), "prior trial metadata changed; inspect before reusing")
+    plan = old["evidence"].get("experiment") or {}
+    memory = history or (old["brief"].get("prior") or {}).get("history", {})
+    seen = set(memory.get("seen", []))
+    keep = dict(memory.get("protected", {}))
+    last = {"trial": trial.name, "outcome": "unfinished"}
+    if plan:
+        last["change"] = plan["change"][:160]
+    receipt = inside(trial, "receipt.json")
+    if receipt.is_file():
+        record = load(receipt)
+        scores = record["result"]
+        advice = scores.get("verdict") or {}
+        if all(inside(trial, k).is_file() and record["digests"].get(k) == file_hash(inside(trial, k))
+               for k in ("lock.json", "results.json")):
+            last.update(outcome=advice.get("decision", scores["state"]), reason=advice.get("reason", ""),
+                        next=advice.get("next", ""), losses=advice.get("losses", []))
+    for case in old["cases"]:
+        seen.add(task_key(case, old))
+        if (plan and case["id"] not in plan["focus"] and case["kind"] != "transfer") or case["id"] in last.get("losses", []):
+            keep[test_key(case, old)] = case["id"]
+    return dict(seen=sorted(seen), protected=keep, last=last)
+
+
 def previous_info(previous):
     trial = current(previous)
     if not trial or not inside(trial, "receipt.json").exists():
@@ -144,10 +190,11 @@ def previous_info(previous):
     result = status(previous)
     if result["action"] not in {"deliver", "inspect", "repair"}:
         return None
-    old = load(inside(trial, "lock.json"))["inputs"]
+    lock = load(inside(trial, "lock.json"))
+    old = lock["inputs"]
     return dict(trial=trial.name, state=result["state"], started=old["brief"]["started"],
                 target=old["brief"].get("target") or "未标注", files=old["files"],
-                cases={c["id"]:test_key(c, old) for c in old["cases"]})
+                cases={c["id"]:test_key(c, old) for c in old["cases"]}, history=trial_memory(trial, lock))
 
 
 def start(a):
@@ -163,6 +210,13 @@ def start(a):
             if (original / a.name / "brief.json").is_file():
                 root = original
                 break
+    base = original = None
+    if a.baseline:
+        source = skill_folder(a.baseline)
+        need(not root.is_relative_to(source), "put the workspace outside the original skill")
+        check_name(source.name)
+        original = read_candidate(source, source.name)
+        base = dict(name=source.name, digest=sha(canonical(manifest(original))))
     root.mkdir(parents=True, exist_ok=True)
     n, prev = 1, None
     while True:
@@ -177,6 +231,7 @@ def start(a):
         need(old["name"] == a.name, "name collision")
         if not a.refresh:
             need(old["topic"] == topic and old["days"] == a.days, "previous project has another scope; choose a new name or --refresh")
+            need(not base or base == old.get("baseline"), "different baseline; use --refresh --baseline")
             latest = status(prev)
             if latest.get("state") not in {"tested", "draft"}:
                 return latest
@@ -193,13 +248,23 @@ def start(a):
             prior = None
     b = dict(schema=1, version=VERSION, name=a.name, topic=topic, keywords=a.keywords, target=a.target,
              days=a.days, started=now(), previous=prev.name if prev else None, refresh_reason=reason, prior=prior)
+    if base:
+        b["baseline"] = base
+    elif prev and not a.refresh and old.get("baseline"):
+        need(False, "repeat --baseline when starting a new comparison")
     search_plan = plan(b)
     p.mkdir()
     (p / "candidate" / a.name).mkdir(parents=True)
     (p / "trials").mkdir()
+    if original:
+        for rel, content in original.items():
+            write(p / "baseline" / base["name"] / rel, content)
     write(p / "brief.json", b)
     write(p / "search.md", search_plan)
-    write(p / "evidence.json", dict(search=[], sources=[], decisions=[], gaps=[]))
+    evidence = dict(search=[], sources=[], decisions=[], gaps=[])
+    if base:
+        evidence["experiment"] = dict(change="", focus=[])
+    write(p / "evidence.json", evidence)
     write(p / "cases.json", [])
     return status(p)
 
@@ -259,6 +324,15 @@ def review(b, evidence, cases):
         need(isinstance(checks, list) and checks and all(map(string, checks)) and len(set(checks)) == len(checks),
              f"{c['id']}: list distinct observable checks")
     need({"normal", "edge", "negative"} <= {c["kind"] for c in cases}, "cover normal, edge and negative prompts")
+    if b.get("baseline") or "experiment" in e:
+        plan = e.get("experiment")
+        need(isinstance(plan, dict), "set experiment.change and experiment.focus in evidence.json")
+        fields(plan, "change")
+        focus = plan.get("focus")
+        candidates = {k for k, c in ids.items() if c["kind"] in {"normal", "edge"}}
+        need(isinstance(focus, list) and focus and all(string(k) for k in focus)
+             and len(focus) == len(set(focus)) and set(focus) < candidates,
+             "experiment.focus must name distinct normal or edge cases; reserve at least one as a control")
     sources = indexed(e.get("sources"), "source")
     end = date.fromisoformat(b["started"][:10])
     first = end - timedelta(days=b["days"] - 1)
@@ -421,6 +495,8 @@ def data(p):
     e = load(inside(p, "evidence.json"))
     c = load(inside(p, "cases.json"))
     summary = review(b, e, c)
+    if b.get("baseline"):
+        baseline_copy(p, b["baseline"])
     folder = inside(p, "candidate/" + b["name"])
     files = read_candidate(folder, b["name"])
     meta = dict(brief=b, evidence=e, cases=c, files=manifest(files))
@@ -444,7 +520,7 @@ def current(p):
 def verify(t, metadata):
     lock = load(inside(t, "lock.json"))
     need(lock["inputs"] == metadata, "evidence, cases or candidate changed; freeze again and retest")
-    need(lock["digest"] == sha(canonical(metadata)), "lock mismatch")
+    need(lock["digest"] == record_key(metadata, lock.get("history")), "lock mismatch")
     name = metadata["brief"]["name"]
     actual = read_candidate(inside(t, "snapshot/" + name), name)
     need(manifest(actual) == metadata["files"], "trial snapshot changed; inspect the discrepancy, then freeze --retest")
@@ -474,7 +550,16 @@ def freeze(p, retest=False):
     num = int(latest.name[1:]) + 1 if latest else 1
     need(num < 10000, "too many trials in this project")
     target = inside(p, f"trials/t{num:04d}")
-    lock = dict(created=now(), inputs=content, digest=sha(canonical(content)))
+    history = None
+    if content["evidence"].get("experiment"):
+        history = ((content["brief"].get("prior") or {}).get("history") or {})
+        if latest:
+            history = trial_memory(latest, load(inside(latest, "lock.json")))
+    lock = dict(created=now(), inputs=content, digest=record_key(content, history))
+    if history is not None:
+        lock["history"] = history
+        if history.get("last"):
+            warnings["last_comparison"] = history["last"]
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         stage = Path(tmp) / target.name
         for path, payload in files.items():
@@ -634,10 +719,16 @@ def status(p):
     c = load(inside(p, "cases.json"))
     out = dict(project=str(p), name=b["name"], started=b["started"], previous=b["previous"],
                candidate=str(p / "candidate" / b["name"]), plan=str(p / "search.md"), action="research")
+    if b.get("baseline"):
+        out["baseline"] = str(baseline_copy(p, b["baseline"]))
+        out["baseline_digest"] = b["baseline"]["digest"]
     if b.get("target"):
         out["target"] = b["target"]
     if b.get("previous"):
         out.update(refresh_reason=b.get("refresh_reason"), prior_trial=(b.get("prior") or {}).get("trial"))
+        last = (b.get("prior") or {}).get("history", {}).get("last")
+        if last:
+            out["last_comparison"] = last
     if not isinstance(e, dict) or not e.get("search"):
         return out
     if not e.get("decisions") or not c:
@@ -652,6 +743,9 @@ def status(p):
     verify(t, inputs)
     out.update(trial=str(t), results=str(t / "results.json"), action="test",
                progress=trial_progress(t, inputs["cases"]))
+    last = load(inside(t, "lock.json")).get("history", {}).get("last")
+    if last:
+        out["last_comparison"] = last
     sealed = inside(t, "receipt.json")
     if sealed.exists():
         receipt = load(sealed)
@@ -787,6 +881,101 @@ def evaluate(t, inputs, res):
                 practiced={"normal", "edge", "negative"} <= live), artifacts, checked
 
 
+def compare_versions(t, inputs, checked, stats, state, history, digests):
+    """A release recommendation is separate from absolute acceptance and never installs anything."""
+    plan = inputs["evidence"].get("experiment") or {}
+    base = inputs["brief"].get("baseline")
+    if not (plan or base or any(r.get("baseline") for _, r in checked)):
+        return None
+    cases = {c["id"]: c for c, _ in checked}
+    focus = plan.get("focus", [])
+    transfer = [k for k, c in cases.items() if c["kind"] == "transfer"]
+    stable = [k for k in cases if k not in focus and k not in transfer]
+    protected = history.get("protected", {})
+    present = {test_key(c, inputs) for c in cases.values()}
+    missing = sorted({label for token, label in protected.items() if token not in present})
+    tags = {k: task_key(c, inputs) for k, c in cases.items()}
+    seen = set(history.get("seen", [])) | {tags[k] for k in stable + focus}
+    fresh = []
+    for k in transfer:
+        if tags[k] not in seen:
+            fresh.append(k)
+            seen.add(tags[k])
+    pairs = {p["id"]: p for p in stats["pairs"]}
+    wins, ties, losses, uncertain, reused = [], [], [], [], []
+    artifacts, winning_outputs = {}, set()
+    for c, r in checked:
+        k, old = c["id"], r.get("baseline")
+        if k in pairs:
+            data = pairs[k]
+            if data["loss"]:
+                losses.append(k)
+            elif data["gain"]:
+                wins.append(k)
+                signature = tuple(digests[x["actual"][1:]] for x in (r, old))
+                if signature in winning_outputs:
+                    reused.append(k)
+                winning_outputs.add(signature)
+            else:
+                ties.append(k)
+        elif (old and r["mode"] == old["mode"] == "isolated" and r.get("same_conditions") is True
+              and r["passed"] == old["passed"] and all(x["actual"].startswith("@") for x in (r, old))
+              and not inside(t, r["actual"][1:]).samefile(inside(t, old["actual"][1:]))):
+            # Equal bytes in two distinct saved files can be a tie, never a win.
+            ties.append(k)
+        else:
+            uncertain.append(k)
+            continue
+        for row in (r, old):
+            info = inside(t, row["actual"][1:]).stat()
+            token = info.st_dev, info.st_ino
+            if token in artifacts and artifacts[token] != k:
+                reused.append(k)
+            artifacts[token] = k
+
+    def decide(decision, reason, next_step):
+        return dict(decision=decision, reason=reason, next=next_step, wins=wins, ties=ties, losses=losses,
+                    uncertain=uncertain, reused=sorted(set(reused)), focus=focus, stable=stable,
+                    transfer=transfer, fresh=fresh, missing=missing)
+
+    keep, wait = "keep_baseline", "inconclusive"
+    if losses:
+        return decide(keep, "旧版能通过的检查出现退步", "先修复退步项，再重跑原题和新题。")
+    if stats["failures"]:
+        return decide(wait, "候选未通过或判分冲突", "回读失败项和两边的产物，修复或纠正判分。")
+    if state != "tested" or uncertain or reused:
+        return decide(wait, "对照不完整或证据不足", "补齐同条件的独立试做，每题每边单独保存产物。")
+    if missing:
+        return decide(wait, "上轮保留题缺失或判据有变化", "恢复原题、判据与附件后重测。")
+    if not wins:
+        return decide(keep, "可比题全部持平", "保留简单版本。有新失败样例时再试。")
+    if not base or not plan:
+        return decide(wait, "未固定旧版或未预先指定改进目标", "下一轮先登记原版和本次要修的题。")
+    if base["digest"] == sha(canonical(inputs["files"])):
+        return decide(wait, "两个技能包内容相同", "先核实版本，再排查执行波动。")
+    if not {tags[k] for k in stable if cases[k]["kind"] != "negative"}.difference(tags[k] for k in focus):
+        return decide(wait, "保留题与要修的题使用了相同输入", "单独选一道正常使用时原本就能做对的题。")
+    if not set(focus).intersection(wins):
+        return decide(wait, "要修的问题还没解决", "复查改动是否真正解决了原问题。")
+    if not set(fresh).intersection(wins):
+        return decide(wait, "改善尚未在另一道新题上复现", "保留原题，再加入未参与修改的迁移题做对照。")
+    return decide("prefer_candidate", "原问题和新题都有改善，其余检查没有退步", "仅支持本批样本，替换原件仍需用户授权。")
+
+
+def verdict_lines(summary, plan):
+    labels = {"prefer_candidate": "本轮建议采用候选", "keep_baseline": "保留原版", "inconclusive": "暂不能判断"}
+    lines = ["", "## 版本建议", "", f"**{labels[summary['decision']]}**　{summary['reason']}。{summary['next']}"]
+    if plan:
+        lines += ["", "本轮改动　" + md(plan["change"])]
+    for key, title in (("focus", "要修的题"), ("stable", "保留题"), ("transfer", "迁移题"), ("fresh", "输入未重复"),
+                       ("wins", "改善"), ("ties", "持平"), ("losses", "退步"), ("uncertain", "不可比"),
+                       ("reused", "产物重复"), ("missing", "缺失或改过的保留题")):
+        if summary[key]:
+            lines.append(f"- {title}　{md(', '.join(summary[key]))}")
+    lines += ["", "结论取决于执行记录。输入未重复按题面和附件内容识别，不能证明盲测、独立性或普遍优势。未自动替换任何技能。"]
+    return lines
+
+
 def md(value):
     return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", " ").replace("\r", "").replace("|", r"\|").replace("[", r"\[").replace("]", r"\]")
 
@@ -800,6 +989,9 @@ def describe(inputs, res, counts, stats, checked, state, archive):
              f"近 {b['days']} 天有明确日期的条目为 {', '.join(counts['recent']) or '无'}，"
              f"其中用于保留做法的有 {', '.join(counts['retained_recent']) or '无'}。日期指下表所列事件，不代表方法首创时间。",
              "", "## 取舍", "", "|去向|动作及适用条件|材料|理由|测试|", "|---|---|---|---|---|"]
+    if stats.get("verdict"):
+        pos = lines.index("## 取舍") - 1
+        lines[pos:pos] = verdict_lines(stats["verdict"], e.get("experiment"))
     for d in e["decisions"]:
         lines.append(f"|{ROUTES[d['route']]}|{md(d['rule'])}|{md(', '.join(d['from']))}|{md(d['why'])}|{md(', '.join(d.get('tests', [])))}|")
     old = b.get("prior")
@@ -823,7 +1015,9 @@ def describe(inputs, res, counts, stats, checked, state, archive):
     for r in e["search"]:
         lines.append(f"- {md(r['where'])}（{CHANNELS[r['how']]}）　{md(r['query'])}。{md(r['note'])}")
     lines.extend(["", "## 本轮核验", "", md(res["environment"]), "", md(res["comparison"]), ""])
-    if not stats["pairs"]:
+    if not stats["pairs"] and stats.get("verdict", {}).get("ties"):
+        lines.append("两边文件内容和判分相同时只记录持平，不计增益。")
+    elif not stats["pairs"]:
         lines.append("本轮无成对的独立执行记录。不能据此认定技能优于裸模型或旧版。")
     else:
         lines.append("按执行者确认同条件且有不同产物的独立记录逐项比较。文件摘要不能证明独立性，小样本不代表总体效果。")
@@ -892,6 +1086,10 @@ def finish(p):
     incomplete = (stats["skipped"] or stats["unverified"] or stats["uncovered"]
                   or not counts["anchored"] or not stats["practiced"])
     state = "revise" if stats["failures"] else "draft" if incomplete else "tested"
+    history = load(inside(t, "lock.json")).get("history", {})
+    verdict = compare_versions(t, inputs, checked, stats, state, history, digests)
+    if verdict:
+        stats["verdict"] = verdict
     name = inputs["brief"]["name"]
     result = dict(state=state, action="repair" if state == "revise" else "inspect" if state == "draft" else "deliver",
                   report=str(t / "REPORT.md"), **stats)
@@ -922,6 +1120,7 @@ def cli(argv=None):
     init.add_argument("--keywords", default="", help="public terms only, optionally English | 中文. Never defaults to the topic")
     init.add_argument("--root", help="custom workspace for this skill")
     init.add_argument("--days", type=int, default=14, help="recent local calendar days including today")
+    init.add_argument("--baseline", help="save a validated local skill as a separate comparison copy")
     init.add_argument("--target", help="confirmed target environment or model label, if known")
     init.add_argument("--refresh", action="store_true", help="start a fresh sibling revision, retaining old evidence")
     listing = cmds.add_parser("projects", help="list local projects without selecting or modifying one")

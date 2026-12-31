@@ -24,7 +24,7 @@ Agent 会比较原件，选择合适的做法，拿正常输入、容易出错�
 用 rsi-upgrade 改进 ./chart。只有一次测量时，别自动画误差线。
 ~~~
 
-给出技能名、路径或原件。没想好改哪里，可以只给原件。Agent 先找出旧版会做错的例子，保留旧版，再拿相同输入测试新版。报告会列出改善、持平、退步和未测项。
+给出技能名、路径或原件。没想好改哪里，可以只给原件。Agent 先找出旧版会做错的例子，保留旧版，再拿相同输入测试新版。报告会列出改善、持平、退步和未测项。比如新版不再给一次测量画误差线，下一步还要确认它能正确处理重复测量，再换一份图表试。看[什么时候值得换新版](upgrade.md)。
 
 只想检查一下，就说“先只检查旧版，别改文件”。想接着上次做，就在原指令后说“接着做 chart-r2”。如果有多个同名项目，给出项目路径即可。
 
@@ -39,7 +39,7 @@ Agent 会比较原件，选择合适的做法，拿正常输入、容易出错�
 
 以客户端实际显示的技能名和前缀为准。通用包也能写成 `/skill-rsi new` 或 `$skill-rsi upgrade`，前提是客户端支持该前缀。以上示例发给 Agent，终端只用来安装。
 
-[下载独立指令包](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Commands.zip) · [下载带离线指令页的安装包](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Installer.zip) · [只能聊天时用这段提示](portable.md)
+[下载独立指令包](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Commands.zip) · [下载带离线指令页的安装包](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Installer.zip) · [只能聊天时用这段提示](portable.md)
 
 ## English
 

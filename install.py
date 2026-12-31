@@ -9,10 +9,19 @@ import tempfile
 
 NAME = "skill-rsi"
 FORMER_NAME = "skill-fusion"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 SOURCE = Path(__file__).resolve().parent / "skills" / NAME
 # Hashes of the 7 files in the tested skill, for detecting bad copies and partial downloads.
 FILES = {
+    "agents/openai.yaml": "553f4a3711435179d16b82f28b7c34acb8abf3e1ca0a29f0eb187827ed3a8f2f",
+    "references/fit.md": "01d70832749f6dcb813c037c13ac8fd8f249f28286005fee784f4003405fd655",
+    "references/run.md": "434695d8d82e50cfa822f09e83248912c41402b867bb88a16d875e58a6e1bf6f",
+    "references/search.md": "0209c80624642b2ef4991defbf811fc87769beff651b57d3b1ff4c40b638fe90",
+    "scripts/fusion.py": "463f847ac17bd74a425217bc961e9bbb1ff567b8144e95d3f7bc1301ce8b7819",
+    "scripts/scout.py": "9a62b5894126c3eeaaf60377b92496726db791f2ba575494f0a0be070630ce7d",
+    "SKILL.md": "09c288105fd519d566f2e1164c13fcef071d0a1655cb84c2273da87c1fb3f093"
+}
+V150 = {
     "agents/openai.yaml": "553f4a3711435179d16b82f28b7c34acb8abf3e1ca0a29f0eb187827ed3a8f2f",
     "references/fit.md": "f35a01747a2c269a3c7f83cb41ca482e5f1409658aef714ccf42a42e479959fb",
     "references/run.md": "9f689bf28e2b2143f3a7d3fd148d6bd540943ba4f4446946a3d9e27d2f8ed205",
@@ -152,7 +161,7 @@ def locations(agent="auto", skills_dir=None):
 
 
 def known_releases():
-    return {"1.4.0": V140, "1.3.1": V131, "1.3.0": V130, "1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
+    return {"1.5.0": V150, "1.4.0": V140, "1.3.1": V131, "1.3.0": V130, "1.2.0": V120, "1.1.0": PREVIOUS, "1.0.0": LEGACY}
 
 
 def installed(target, alternate):
@@ -245,6 +254,19 @@ V140_COMMANDS = {
 }
 
 
+# v1.5.0 used the current command names with earlier headers and scripts.
+V150_COMMANDS = {
+    "rsi-new": {**V150,
+        "agents/openai.yaml": "8cf638948c26376bac2b611a9ea42b2180dbe8d3ab621283697b61900c93aca9",
+        "SKILL.md": "502135cb56f101be6f36853874a882ca4a9e3d7654224fa80c6913c96be43d2c",
+    },
+    "rsi-upgrade": {**V150,
+        "agents/openai.yaml": "7251a3d12d889c7e7f180a63b9f5d481278b45f7a32b1390519feb6325881b3b",
+        "SKILL.md": "2ba8857fab6bf38248c4585f2b6fd69e7c5c92c6271efda3d0eb7c246db76bfe",
+    },
+}
+
+
 def shortcut_files(verb):
     label, action, summary = SHORTCUTS[verb]
     files = {rel: (SOURCE / rel).read_bytes() for rel in FILES}
@@ -319,8 +341,14 @@ def native_plan(parent, current, version, payload):
             continue
         try:
             validate(folder, existing=True, expected=digest_files(files))
-        except (InstallError, OSError) as exc:
-            raise InstallError(f"Shortcut conflict, kept unchanged: {folder}") from exc
+        except (InstallError, OSError):
+            # An entry hash selects a mode, but only an exact full bundle may move.
+            try:
+                validate(folder, existing=True, expected=V150_COMMANDS[name])
+            except (InstallError, OSError) as exc:
+                raise InstallError(f"Shortcut conflict, kept unchanged: {folder}") from exc
+            previous[folder] = V150_COMMANDS[name]
+            add[folder] = files
     return previous, add
 
 
@@ -390,10 +418,11 @@ def install(check=False, agent="auto", skills_dir=None, shortcuts=False):
     payload = {"rsi-" + verb: shortcut_files(verb) for verb in SHORTCUTS}
     parents = list(dict.fromkeys([target.parent, alternate.parent]))
     # A repeat installation should stay in the same location and mode after a rename.
-    entries = {name: digest_files(files)["SKILL.md"] for name, files in payload.items()}
-    entries.update({name: files["SKILL.md"] for name, files in V140_COMMANDS.items()})
+    entries = {key: {digest_files(files)["SKILL.md"]} for key, files in payload.items()}
+    for key, manifest in {**V140_COMMANDS, **V150_COMMANDS}.items():
+        entries.setdefault(key, set()).add(manifest["SKILL.md"])
     native = [base for base in parents if any(
-        entry_digest(base / name) == digest for name, digest in entries.items())
+        entry_digest(base / name) in hashes for name, hashes in entries.items())
         or any(v13_entry(base / name) for name in OLD_ENTRIES)]
     if native and not current:
         parent = native[0]
@@ -405,8 +434,12 @@ def install(check=False, agent="auto", skills_dir=None, shortcuts=False):
             if other.resolve() != parent.resolve() and any(exists(other / name) for name in entries):
                 raise InstallError("Shortcut already exists in another skills folder: " + str(other))
         previous, add = native_plan(parent, current, version, payload)
-        prior = version or ("1.4.0" if any(p.name in V140_COMMANDS and len(m) > 1
-                                            for p, m in previous.items()) else None)
+        prior = version
+        if not prior:
+            if any(p.name in V150_COMMANDS for p in previous):
+                prior = "1.5.0"
+            elif any(p.name in V140_COMMANDS and len(m) > 1 for p, m in previous.items()):
+                prior = "1.4.0"
         print(f"Commands: {len(add)} to add, {len(payload) - len(add)} unchanged, {len(previous)} to back up")
         if check:
             action = f"would upgrade {prior}" if prior else "would install" if add else "already installed"

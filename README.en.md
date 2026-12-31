@@ -1,6 +1,6 @@
 # Skill RSI
 
-[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-rsi/releases/tag/v1.5.0)
+[中文](README.md) · [Commands](#commands) · [Quick start](#quick-start) · [Chat-only prompt](docs/portable.md#english) · [Downloads](https://github.com/mengmian404/skill-rsi/releases/tag/v1.6.0)
 
 ![Skill RSI builds skills and can improve its own evaluation process. A conflicting score on identical output now triggers review.](docs/rsi-en.png)
 
@@ -15,11 +15,13 @@ Previously **Skill Fusion**. [Migrate an existing installation](docs/agents.md#e
 | Goal | What to send your agent | What you get |
 | --- | --- | --- |
 | `rsi-new` | `Use rsi-new to create a release notes skill that excludes withdrawn features.` | A standalone skill, sources and trial results |
-| `rsi-upgrade` | `Use rsi-upgrade on ./release-notes to distinguish pilots from full releases.` | A separate revision and a comparison on the same inputs. The original stays intact. |
+| `rsi-upgrade` | `Use rsi-upgrade on ./release-notes to distinguish pilots from full releases.` | A separate candidate, task-level results and a recommendation on whether to switch. |
+
+**Should you switch if the candidate passes every check?** Keep the original if it also passes. If a fix works on just one example, test it on fresh material. [See how the decision works](docs/upgrade.md#english).
 
 To combine several skills, give them to `rsi-new` as references. To resume, repeat the command with “continue the last project”. For a review, ask `rsi-upgrade` to “check only, leave files unchanged”.
 
-[Download both commands](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Commands.zip) · [Usage examples](docs/commands.md#english) · [Workflow checks](docs/command-checks.md#english) · [Chat-only prompt](docs/portable.md#english)
+[Download both commands](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Commands.zip) · [Usage examples](docs/commands.md#english) · [Workflow checks](docs/command-checks.md#english) · [Chat-only prompt](docs/portable.md#english)
 
 The portable `npx` package uses `skill-rsi new` and `skill-rsi upgrade`. See the [client guide](docs/agents.md#english) for tools that support [Agent Skills](https://agentskills.io/specification).
 
@@ -45,10 +47,10 @@ The chat was explicitly told to use the skill. It had no scoring rubric. This si
 
 For two entries in your client’s skill picker, choose one of the following.
 
-- For a fresh install, [unzip the commands](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Commands.zip) and put `rsi-new/` and `rsi-upgrade/` in your client’s skills directory. Either folder can run on its own.
-- To migrate from a previous version, [extract the full installer](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/Skill-RSI-1.5.0-Installer.zip). Run `Install-Windows.cmd` on Windows or `python -I -B -S install.py --shortcuts` elsewhere. The installer requires Python 3.10+, backs up stock copies and stops on a modified destination. See the [migration guide](docs/agents.md#english).
+- For a fresh install, [unzip the commands](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Commands.zip) and put `rsi-new/` and `rsi-upgrade/` in your client’s skills directory. Either folder can run on its own.
+- To migrate from a previous version, [extract the full installer](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/Skill-RSI-1.6.0-Installer.zip). Run `Install-Windows.cmd` on Windows or `python -I -B -S install.py --shortcuts` elsewhere. The installer requires Python 3.10+, backs up stock copies and stops on a modified destination. See the [migration guide](docs/agents.md#english).
 
-If you prefer a single portable package, [download the skill ZIP](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/skill-rsi-1.5.0.zip) or run the [skills CLI](https://github.com/vercel-labs/skills) from your project.
+If you prefer a single portable package, [download the skill ZIP](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/skill-rsi-1.6.0.zip) or run the [skills CLI](https://github.com/vercel-labs/skills) from your project.
 
 ~~~sh
 npx skills add mengmian404/skill-rsi --skill skill-rsi
@@ -86,7 +88,7 @@ python -I -B -S tests/probe_versions.py skills/skill-rsi
 
 Compare `copied` with `control`. To try [v1.0.0](https://github.com/mengmian404/skill-rsi/releases/tag/v1.0.0), point the last argument to its extracted skill directory. This tests the evaluator itself. Improvements on other tasks need their own evidence. The agent runs in a user-initiated session and leaves the original intact by default.
 
-[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-rsi/releases/tag/v1.5.0)
+[Reproduction script](tests/probe_versions.py) · [Design notes in Chinese](docs/methods.md) · [Release and checksums](https://github.com/mengmian404/skill-rsi/releases/tag/v1.6.0)
 
 To run the local tests from the repository root, use Python 3.10+.
 

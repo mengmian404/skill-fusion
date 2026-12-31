@@ -1,4 +1,4 @@
-# v1.5.0 跨客户端验证记录
+# v1.6.0 跨客户端验证记录
 
 [中文首页](../README.md) · [指令用法](commands.md) · [按客户端安装](agents.md) · [English](#english)
 
@@ -22,14 +22,14 @@ Gemini CLI 和 OpenCode 的历史发现检查见 [v1.3.0 记录](https://github.
 
 ## 本地工作流
 
-- Python 3.12 下通过 100 项工作流测试和 49 项安装测试。覆盖两份技能分别独立运行、重复安装、旧入口迁移、同名冲突、保留用户改动和第二份安装失败时恢复旧版。
-- 用实际 ZIP 在 Windows 上测试了两种安装方式。通用包和双指令包分别完成首次安装、重复安装和从 v1.0.0、v1.1.0、v1.2.0、v1.3.0、v1.3.1、v1.4.0 迁移。旧版双指令迁移覆盖 v1.3 系列的六个快捷入口和 v1.4.0 的两个独立入口，逐文件核对备份和新版内容。
+- Python 3.12 下通过 132 项工作流测试和 55 项安装测试。覆盖两份技能分别独立运行、重复安装、旧入口迁移、同名冲突、保留用户改动和第二份安装失败时恢复旧版。
+- 用实际 ZIP 在 Windows 上测试了两种安装方式。通用包和双指令包分别完成首次安装、重复安装和从 v1.0.0、v1.1.0、v1.2.0、v1.3.0、v1.3.1、v1.4.0、v1.5.0 迁移。旧版双指令迁移覆盖 v1.3 系列的六个快捷入口和 v1.4.0 和 v1.5.0 的两个独立入口，逐文件核对备份和新版内容。
 - 用 Edge 离线测试 `Start.html`。1320、790、375、320 像素四种宽度各核对 16 种组合。两条指令分别覆盖独立包和通用包的三种写法、读取仓库、直接粘贴。还检查了复制、剪贴板不可用时选中文本、切换时保留各自输入、无横向溢出及无外部请求。
 
-[安装包摘要及验证范围](https://github.com/mengmian404/skill-rsi/releases/download/v1.5.0/installation-checks.json) · [技能源码](../skills/skill-rsi/SKILL.md)
+[安装包摘要及验证范围](https://github.com/mengmian404/skill-rsi/releases/download/v1.6.0/installation-checks.json) · [技能源码](../skills/skill-rsi/SKILL.md)
 
 ## English
 
 On Windows x64, Codex CLI listed exactly two Skill RSI entries. Six explicit loading checks stopped before inference. The [workflow replay](command-checks.md#english) ran separately. The skills CLI 1.13.1 installation matrix covered 78 targets sharing 21 paths in a synthetic project. It measures installation paths and local scripts. Individual client behavior, automatic selection and model quality require separate tests.
 
-The local suites passed 100 workflow and 49 installer tests. Archive checks covered fresh installs, repeat installs and migration from six releases through v1.4.0. The offline page passed 16 combinations at each of four widths.
+The local suites passed 132 workflow and 55 installer tests. Archive checks covered fresh installs, repeat installs and migration from seven releases through v1.5.0. The offline page passed 16 combinations at each of four widths.
